@@ -1,0 +1,90 @@
+import { t, lang } from "./i18n.js";
+import { R, get, push, set, auth } from "./fb.js";
+
+export const state = { me: null, saved: {}, hidden: {}, subs: [] };
+export const uid = () => auth.currentUser.uid;
+
+/* DOM builder. Text is always added as text nodes, never as HTML. */
+export function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "class") e.className = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...kids.flat().filter(x => x != null && x !== false));
+  return e;
+}
+export const safe = u => (typeof u === "string" && u.startsWith("https://")) ? u : "";
+export function toast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg; el.classList.add("on");
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 3500);
+}
+export const fail = e => { console.error(e); toast(t("e_gen")); };
+
+const users = {};
+export function user(id, fresh) {
+  if (fresh) delete users[id];
+  return users[id] ||= get(R("users/" + id)).then(s => s.val() || {}).catch(() => ({}));
+}
+export const nameOf = u => u.fullname || u.name || u.profileName || "ESAR User";
+export const photoOf = u => safe(u.photoUrl || u.profilePhoto || u.profileImage);
+
+export function avatar(url, name, size = 40) {
+  const s = `width:${size}px;height:${size}px;font-size:${size * .42}px`;
+  return safe(url) ? h("img", { class: "av", src: url, alt: name || "", style: s, loading: "lazy" })
+    : h("span", { class: "av", style: s }, (name || "E").trim().charAt(0).toUpperCase());
+}
+
+export function ago(ms) {
+  if (!ms) return "";
+  const s = (ms - Date.now()) / 1000, f = new Intl.RelativeTimeFormat(lang(), { numeric: "auto", style: "short" });
+  if (Math.abs(s) < 60) return f.format(0, "second");
+  if (Math.abs(s) < 3600) return f.format(Math.round(s / 60), "minute");
+  if (Math.abs(s) < 86400) return f.format(Math.round(s / 3600), "hour");
+  if (Math.abs(s) < 604800) return f.format(Math.round(s / 86400), "day");
+  return new Date(ms).toLocaleDateString(lang(), { day: "numeric", month: "short", year: "numeric" });
+}
+
+export function pick(accept, multiple) {
+  return new Promise(done => {
+    const i = h("input", { type: "file", accept, multiple });
+    i.onchange = () => done([...i.files]);
+    i.click();
+  });
+}
+
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = h("canvas", { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+  const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, "image/jpeg", .75));
+}
+
+export async function upload(file, kind) {
+  const body = new FormData();
+  body.append("file", kind === "image" ? await shrink(file) : file);
+  body.append("upload_preset", "esar_upload");
+  const r = await fetch(`https://api.cloudinary.com/v1_1/dtdohzvu/${kind === "image" ? "image" : "video"}/upload`, { method: "POST", body });
+  if (!r.ok) throw new Error("upload " + r.status);
+  return r.json();
+}
+
+export function videoInfo(file) {
+  return new Promise((ok, no) => {
+    const v = document.createElement("video");
+    v.preload = "metadata"; v.src = URL.createObjectURL(file);
+    v.onloadedmetadata = () => ok({ duration: v.duration, width: v.videoWidth, height: v.videoHeight });
+    v.onerror = no;
+  });
+}
+
+export function notify(to, data) {
+  if (!to || to === uid()) return;
+  const name = nameOf(state.me);
+  return set(push(R("notifications/" + to)), { senderId: uid(), senderName: name, senderPhoto: photoOf(state.me), time: Date.now(), ...data }).catch(() => {});
+}

@@ -16,11 +16,14 @@ export const langSelect = () => h("select", { class: "lang", "aria-label": t("la
   render();
 } }, LANGS.map(([c, n]) => h("option", { value: c, selected: c === lang() }, n)));
 
-function theme(v) {
-  if (v) try { localStorage.setItem("esar-theme", v); } catch {}
-  let cur = "light";
-  try { cur = localStorage.getItem("esar-theme") || "light"; } catch {}
-  document.documentElement.dataset.theme = v || (cur === "dark" ? "dark" : "light");
+const COLORS = { blue: "#1668e3", cyan: "#00808f", indigo: "#4338ca", red: "#c62835", gold: "#8f6a0a", silver: "#566173", green: "#157a4a", purple: "#7b2fbe" };
+const stored = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+let color = stored("esar-color", "blue"), mode = stored("esar-mode", "light");
+function theme(c = color, m = mode) {
+  color = COLORS[c] ? c : "blue"; mode = m === "dark" ? "dark" : "light";
+  try { localStorage.setItem("esar-color", color); localStorage.setItem("esar-mode", mode); } catch {}
+  Object.assign(document.documentElement.dataset, { color, theme: mode });
+  document.querySelector('meta[name="theme-color"]').content = COLORS[color];
 }
 
 export const footer = () => h("footer", {},
@@ -114,11 +117,15 @@ function profile(id) {
 }
 
 function settings() {
-  const dark = document.documentElement.dataset.theme === "dark";
+  const swatches = h("div", { class: "swatches" }, Object.entries(COLORS).map(([name, hex]) => h("button", {
+    type: "button", class: name === color ? "on" : "", style: "background:" + hex, "aria-label": name, "data-pick": name,
+    onclick: e => { theme(name); [...swatches.children].forEach(x => x.classList.toggle("on", x === e.currentTarget)); }
+  })));
   return h("div", { class: "card pad stack" }, h("h2", {}, t("settings")),
     h("label", {}, t("language"), langSelect()),
-    h("label", {}, t("theme"), h("select", { onchange: e => theme(e.target.value) },
-      h("option", { value: "light", selected: !dark }, t("light")), h("option", { value: "dark", selected: dark }, t("dark")))),
+    h("b", {}, t("theme")), swatches,
+    h("select", { "aria-label": t("theme"), class: "mode", onchange: e => theme(color, e.target.value) },
+      h("option", { value: "light", selected: mode === "light" }, "☀ " + t("light")), h("option", { value: "dark", selected: mode === "dark" }, "☾ " + t("dark"))),
     h("p", { class: "muted" }, auth.currentUser.email || ""),
     h("button", { class: "btn ghost", onclick: () => signOut(auth).then(() => location.hash = "") }, t("logout")));
 }
@@ -149,7 +156,8 @@ export async function enter() {
   if (!auth.currentUser || isBusy()) return render();
   const me = uid();
   try {
-    const [p, s, hd] = await Promise.all(["", "/savedPosts", "/hiddenPosts"].map(x => get(R("users/" + me + x))));
+    const late = new Promise((_, no) => setTimeout(() => no(new Error("database not answering")), 8000));
+    const [p, s, hd] = await Promise.race([late, Promise.all(["", "/savedPosts", "/hiddenPosts"].map(x => get(R("users/" + me + x))))]);
     state.me = p.val() || {}; state.saved = s.val() || {}; state.hidden = hd.val() || {};
   } catch (e) { fail(e); state.me = {}; }
   stop.push(

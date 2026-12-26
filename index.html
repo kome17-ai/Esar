@@ -11,28 +11,6 @@
 <body>
 <div id="app"><div class="splash"><img src="assets/logo.png" alt="ESAR"></div></div>
 <div id="toast" role="status"></div>
-<script>
-/* If the site is still on the logo after 12 seconds, say why. */
-(function(){
-  var log=[];
-  addEventListener("error",function(e){log.push(e.message||("Could not load "+((e.target&&(e.target.src||e.target.href))||"a file")))},true);
-  addEventListener("unhandledrejection",function(e){log.push(String(e.reason))});
-  setTimeout(function(){
-    if(!document.querySelector(".splash"))return;
-    var box=document.createElement("pre");
-    box.style.cssText="white-space:pre-wrap;word-break:break-word;padding:16px;font-size:13px";
-    box.textContent="ESAR is still loading.\n"+log.join("\n");
-    document.body.appendChild(box);
-    var g="https://www.gstatic.com/firebasejs/13.5.1/firebase-";
-    [g+"app.js",g+"auth.js",g+"database.js","./js/i18n.js","./js/fb.js","./js/ui.js","./js/translate.js","./js/posts.js","./js/chat.js","./js/auth.js","./js/app.js"].forEach(function(u){
-      var url=new URL(u,location.href).href, done=false;
-      var say=function(t){box.textContent+="\n"+t+"  "+url.split("/").slice(-2).join("/")};
-      setTimeout(function(){if(!done)say("WAITING")},10000);
-      import(url).then(function(){done=true;say("OK")},function(e){done=true;say("FAILED "+e.message)});
-    });
-  },12000);
-})();
-</script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

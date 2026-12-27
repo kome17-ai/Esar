@@ -26,12 +26,24 @@ export function toast(msg) {
 }
 export const fail = e => { console.error(e); toast(t("e_gen")); };
 
+/* People are re-read after 30 s, and an empty answer is never remembered, so a new or changed name shows up. */
 const users = {};
 export function user(id, fresh) {
-  if (fresh) delete users[id];
-  return users[id] ||= get(R("users/" + id)).then(s => s.val() || {}).catch(() => ({}));
+  const c = users[id];
+  if (!fresh && c && Date.now() - c.at < 30000) return c.p;
+  const p = get(R("users/" + id)).then(s => s.val() || {}).catch(() => ({}));
+  users[id] = { p, at: Date.now() };
+  p.then(u => { if (!realName(u)) delete users[id]; });
+  return p;
 }
-export const nameOf = u => u.fullname || u.name || u.profileName || "ESAR User";
+export const realName = u => [u?.fullname, u?.name, u?.profileName, u?.username].find(n => n && n !== "ESAR User") || "";
+export const nameOf = u => realName(u) || "ESAR User";
+/* my own record, read just before writing my name onto a post or comment */
+export async function myself() {
+  const u = await user(uid(), true);
+  if (realName(u)) state.me = u;
+  return state.me || {};
+}
 export const photoOf = u => safe(u.photoUrl || u.profilePhoto || u.profileImage);
 
 export function avatar(url, name, size = 40) {

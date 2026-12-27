@@ -1,5 +1,5 @@
 import { R, get, set, push, remove, onValue, runTransaction, query, orderByKey, orderByChild, equalTo, limitToLast } from "./fb.js";
-import { h, safe, toast, fail, user, nameOf, photoOf, avatar, ago, pick, upload, videoInfo, notify, state, uid } from "./ui.js";
+import { h, safe, toast, fail, user, nameOf, realName, myself, photoOf, avatar, ago, pick, upload, videoInfo, notify, state, uid } from "./ui.js";
 import { t } from "./i18n.js";
 import { tr } from "./translate.js";
 
@@ -37,7 +37,7 @@ export function card(id, data, onGone) {
   const face = h("a", { href: "#/u/" + owner }, avatar(p.profileImage, p.authorName));
   const who = h("a", { class: "who", href: "#/u/" + owner }, p.authorName || p.author_name || p.username || "ESAR User");
   user(owner).then(u => {
-    if (!u.fullname && !u.name) return;
+    if (!realName(u)) return;
     who.textContent = nameOf(u); face.replaceChildren(avatar(photoOf(u), nameOf(u)));
   });
   const feel = p.feeling && h("span", { class: "muted" }, ` · ${p.feelingEmoji || ""} ${FEELINGS[p.feeling.toLowerCase()] ? t(p.feeling.toLowerCase()) : p.feeling}`);
@@ -128,7 +128,8 @@ function composeComment(path, onSent, placeholder) {
     send.disabled = true;
     try {
       const imageUrl = file ? (await upload(file, "image")).secure_url : "";
-      await set(push(R(path)), { uid: uid(), authorUid: uid(), username: nameOf(state.me), profileImage: photoOf(state.me), text, imageUrl, time: Date.now() });
+      const me = await myself();
+      await set(push(R(path)), { uid: uid(), authorUid: uid(), username: nameOf(me), profileImage: photoOf(me), text, imageUrl, time: Date.now() });
       input.value = ""; file = null; clip.classList.remove("on"); onSent(text);
     } catch (err) { fail(err); }
     send.disabled = false;
@@ -140,11 +141,16 @@ function commentBox(box, postId, owner) {
   const open = {};
   box.append(composeComment(base, text => notify(owner, { type: "comment", postId, preview: text.slice(0, 80), message: `${nameOf(state.me)} commented on your post` }), t("write_c")), list);
   const one = (c, path, isReply) => {
-    const author = c.authorUid || c.uid;
-    return h("div", { class: "comment" },
-      h("a", { href: "#/u/" + author }, avatar(c.profileImage, c.username, isReply ? 26 : 32)),
+    const author = c.authorUid || c.uid, size = isReply ? 26 : 32;
+    const face = h("a", { href: "#/u/" + author }, avatar(c.profileImage, c.username, size));
+    const who = h("a", { class: "who", href: "#/u/" + author }, c.username || "ESAR User");
+    if (author) user(author).then(u => {
+      if (!realName(u)) return;
+      who.textContent = nameOf(u); face.replaceChildren(avatar(photoOf(u), nameOf(u), size));
+    });
+    return h("div", { class: "comment" }, face,
       h("div", { class: "grow" },
-        h("div", { class: "bubble" }, h("a", { class: "who", href: "#/u/" + author }, c.username || "ESAR User"), c.text ? tr(c.text) : null,
+        h("div", { class: "bubble" }, who, c.text ? tr(c.text) : null,
           safe(c.imageUrl) && h("img", { src: c.imageUrl, alt: "", onclick: () => lightbox(c.imageUrl) })),
         h("div", { class: "cmeta" }, h("span", {}, ago(c.time)),
           !isReply && h("button", { onclick: () => { open[path] = !open[path]; draw(); } }, t("reply")),
@@ -236,7 +242,7 @@ export function composer() {
     if (!body && !files.length) return;
     btn.disabled = true; btn.textContent = t("uploading");
     try {
-      const me = state.me, id = push(R("posts")).key, name = nameOf(me), photo = photoOf(me), isVideo = files[0]?.type.startsWith("video");
+      const me = await myself(), id = push(R("posts")).key, name = nameOf(me), photo = photoOf(me), isVideo = files[0]?.type.startsWith("video");
       const post = {
         title_en: body, title_fr: body, description_en: body, description_fr: body, post_text: body, category: "Post", time: Date.now(),
         uid: uid(), author_uid: uid(), authorUid: uid(), username: me.username || "", authorUsername: me.username || "",

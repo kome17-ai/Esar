@@ -1,6 +1,6 @@
-import { auth, R, get, set, update, onValue } from "./fb.js";
+import { auth, R, get, set, update, onValue, query, orderByChild, equalTo } from "./fb.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { logo, h, safe, fail, toast, user, nameOf, photoOf, avatar, pick, upload, notify, state, uid } from "./ui.js";
+import { logo, h, safe, fail, toast, user, nameOf, realName, photoOf, avatar, pick, upload, notify, state, uid } from "./ui.js";
 import { t, lang, setLang, LANGS } from "./i18n.js";
 import { tr } from "./translate.js";
 import { feed, composer } from "./posts.js";
@@ -150,6 +150,23 @@ export function render() {
   root.replaceChildren(...shell(page, content));
 }
 
+/* Gives an account with no name one, and puts the real name on my posts that were saved as "ESAR User". */
+async function repairName(me) {
+  const u = (await get(R("users/" + me))).val();
+  if (!u) return;
+  let name = realName(u);
+  if (!name) {
+    name = auth.currentUser.displayName || (auth.currentUser.email || "").split("@")[0];
+    if (!name) return;
+    await update(R("users/" + me), { fullname: name, profileName: name });
+  }
+  const posts = (await get(query(R("posts"), orderByChild("authorUid"), equalTo(me)))).val() || {};
+  for (const [id, p] of Object.entries(posts)) {
+    if ((p.authorUid || p.author_uid) !== me || (p.authorName || p.author_name) !== "ESAR User") continue;
+    await update(R("posts/" + id), { authorName: name, author_name: name, profileImage: p.profileImage || photoOf(u) });
+  }
+}
+
 export async function enter() {
   stop.splice(0).forEach(off => off());
   state.me = null; state.saved = {}; state.hidden = {};
@@ -160,6 +177,7 @@ export async function enter() {
     const [p, s, hd] = await Promise.race([late, Promise.all(["", "/savedPosts", "/hiddenPosts"].map(x => get(R("users/" + me + x))))]);
     state.me = p.val() || {}; state.saved = s.val() || {}; state.hidden = hd.val() || {};
   } catch (e) { fail(e); state.me = {}; }
+  repairName(me).catch(e => console.warn("name repair", e));
   stop.push(
     onValue(R("users/" + me), s => { state.me = s.val() || {}; }),
     onValue(R("chats/" + me), s => {

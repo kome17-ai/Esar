@@ -16,6 +16,8 @@ export function h(tag, props, ...kids) {
   e.append(...kids.flat().filter(x => x != null && x !== false));
   return e;
 }
+export const LOGO = "https://res.cloudinary.com/dtdohzvu/image/upload/v1798349479/grok_1794582794142_ftm6bq.png";
+export const logo = () => h("img", { class: "logo", src: LOGO, alt: "", onerror: e => { if (!e.target.src.endsWith("assets/logo.png")) e.target.src = "assets/logo.png"; } });
 export const safe = u => (typeof u === "string" && u.startsWith("https://")) ? u : "";
 export function toast(msg) {
   const el = document.getElementById("toast");

@@ -1,6 +1,6 @@
 import { auth, R, get, set, update, onValue } from "./fb.js";
 import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { h, safe, fail, toast, user, nameOf, photoOf, avatar, pick, upload, notify, state, uid } from "./ui.js";
+import { logo, h, safe, fail, toast, user, nameOf, photoOf, avatar, pick, upload, notify, state, uid } from "./ui.js";
 import { t, lang, setLang, LANGS } from "./i18n.js";
 import { tr } from "./translate.js";
 import { feed, composer } from "./posts.js";
@@ -27,7 +27,7 @@ function theme(c = color, m = mode) {
 }
 
 export const footer = () => h("footer", {},
-  h("div", { class: "brand" }, h("img", { src: "assets/logo.png", alt: "" }), "ESAR"),
+  h("div", { class: "brand" }, "ESAR"),
   h("nav", {}, h("a", { href: "#/" }, t("home")), h("a", { href: "#/messages" }, t("messages")), h("a", { href: "#/settings" }, t("settings")), h("a", { href: "#/policy" }, t("privacy"))),
   langSelect(), h("small", {}, "© " + new Date().getFullYear() + " ESAR"));
 
@@ -53,7 +53,7 @@ function shell(page, content) {
     h("b", {}, icon), h("span", {}, t(key)), key === "messages" && h("i", { class: "badge", hidden: !unread }, String(unread)));
   return [
     h("div", { class: "top" },
-      h("a", { class: "brand", href: "#/" }, h("img", { src: "assets/logo.png", alt: "" }), h("span", {}, "ESAR")),
+      h("a", { class: "brand", href: "#/" }, logo(), h("span", {}, "ESAR")),
       search(), h("div", { class: "right" }, langSelect())),
     h("nav", { class: "tabs" }, tab("#/", "⌂", "home"), tab("#/messages", "✉", "messages"), tab("#/saved", "★", "saved"), tab("#/u/" + uid(), "☺", "profile"), tab("#/settings", "⚙", "settings")),
     h("main", { class: page }, content),
@@ -171,5 +171,7 @@ export async function enter() {
 }
 
 theme();
-addEventListener("hashchange", () => { render(); scrollTo(0, 0); });
-onAuthStateChanged(auth, enter);
+addEventListener("hashchange", () => { if (!root.querySelector(".splash")) { render(); scrollTo(0, 0); } });
+/* keep the splash on screen for a moment, as the app does */
+const splash = new Promise(r => setTimeout(r, 1600));
+onAuthStateChanged(auth, () => splash.then(enter));

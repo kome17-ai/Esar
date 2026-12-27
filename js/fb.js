@@ -4,7 +4,7 @@ import { getDatabase, ref, get, set, push, update, remove, onValue, runTransacti
 
 export const app = initializeApp({
   apiKey: "AIzaSyD59KsB6b516Zc7rciKB8a-YGmtN0SNIP0",
-  authDomain: "jeko-b63b0.firebaseapp.com",
+  authDomain: "esar.onrender.com",
   databaseURL: "https://jeko-b63b0-default-rtdb.firebaseio.com",
   projectId: "jeko-b63b0",
   storageBucket: "jeko-b63b0.firebasestorage.app",

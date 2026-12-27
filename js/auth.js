@@ -1,8 +1,9 @@
 import { auth, R, get, set, update } from "./fb.js";
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithPopup, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithPopup, signInWithCredential, GoogleAuthProvider, signOut } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { h, toast, state, logo } from "./ui.js";
 import { t, lang } from "./i18n.js";
 import { langSelect, enter } from "./app.js";
+import { googleButton } from "./google.js";
 
 const SERVER = "https://esar-notify-server.onrender.com";
 let busy = false;
@@ -42,12 +43,17 @@ async function createProfile(user, info) {
 }
 
 /* Google shows its own list of accounts; the profile is made straight after. */
-async function google() {
+async function google(token) {
   busy = true;
   try {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-    const { user } = await signInWithPopup(auth, provider);
+    let result;
+    if (typeof token === "string") result = await signInWithCredential(auth, GoogleAuthProvider.credential(token));
+    else {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
+      result = await signInWithPopup(auth, provider);
+    }
+    const { user } = result;
     if (!(await get(R("users/" + user.uid))).exists())
       await createProfile(user, { name: user.displayName || "ESAR User", email: user.email, photo: user.photoURL, verified: true });
     location.hash = "#/";
@@ -70,7 +76,7 @@ const wake = () => fetch(SERVER + "/", { mode: "no-cors" }).catch(() => {});
 /* ---------- pieces that look like the app ---------- */
 const bubbles = () => h("div", { class: "bubbles", "aria-hidden": "true" }, h("i", {}), h("i", {}), h("i", {}), h("i", {}));
 const ring = () => h("div", { class: "ring" }, logo());
-const G = () => h("button", { type: "button", class: "gbtn", onclick: google }, h("b", {}, "G"), t("google"));
+const G = () => googleButton(h("button", { type: "button", class: "gbtn", onclick: google }, h("b", {}, "G"), t("google")), google);
 const or = () => h("div", { class: "or" }, t("or"));
 const credits = () => h("div", { class: "credits" }, h("p", {}, t("best")), h("i", {}),
   h("strong", {}, `© ${new Date().getFullYear()} Esar.`), h("a", { href: "#/register" }, t("friends")), h("small", {}, t("rights")));

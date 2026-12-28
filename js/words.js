@@ -4,6 +4,23 @@ import { lang } from "./i18n.js";
 import { label } from "./translate.js";
 
 const FR = {
+  "Voice call": "Appel vocal",
+  "Video call": "Appel vidéo",
+  "Calling…": "Appel en cours…",
+  "Connecting…": "Connexion…",
+  "Waiting for the other person…": "En attente de l'autre personne…",
+  "Incoming video call": "Appel vidéo entrant",
+  "Incoming voice call": "Appel vocal entrant",
+  "Call ended": "Appel terminé",
+  "Call declined": "Appel refusé",
+  "The call could not connect": "L'appel n'a pas pu se connecter",
+  "Calls are not available right now": "Les appels sont indisponibles pour le moment",
+  "Allow the camera and microphone to call": "Autorisez la caméra et le micro pour appeler",
+  "Allow the microphone to call": "Autorisez le micro pour appeler",
+  "Allow the microphone to record": "Autorisez le micro pour enregistrer",
+  "Hold to record, release to send": "Maintenez pour enregistrer, relâchez pour envoyer",
+  "Slide to cancel": "Glissez pour annuler",
+  "This voice note cannot be played": "Impossible de lire ce message vocal",
   "Reply": "Répondre", "Forward": "Transférer", "Forwarded": "Transféré", "Copy": "Copier", "You": "Vous", "Forward to": "Transférer à", "Search people": "Rechercher des personnes",
   "No one found": "Personne trouvée", "Up to 5 people at a time": "5 personnes au maximum à la fois", "That message is no longer here": "Ce message n'est plus là",
   "House": "Maison", "Search the house": "Rechercher dans la maison", "Latest from the house": "Dernières nouvelles de la maison", "Photo / Video": "Photo / Vidéo",

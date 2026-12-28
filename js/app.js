@@ -7,6 +7,7 @@ import { w, s } from "./words.js";
 import { feedPrefs } from "./prefs.js";
 import { feed, composer } from "./posts.js";
 import { messagesView } from "./chat.js";
+import { watchCalls } from "./calls.js";
 import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
 
 document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }));
@@ -267,7 +268,7 @@ export async function enter() {
     state.me = p.val() || {}; state.saved = sv.val() || {}; state.hidden = hd.val() || {};
     feedPrefs.following(fo.val() || {}, me);
   } catch (e) { fail(e); state.me = {}; }
-  stop.push(
+  stop.push(watchCalls(),
     onValue(R("users/" + me), x => { state.me = x.val() || {}; }),
     onValue(R("following/" + me), x => feedPrefs.following(x.val() || {}, me)),
     onValue(R("chats/" + me), x => {

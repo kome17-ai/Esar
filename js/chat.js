@@ -4,6 +4,8 @@ import { t } from "./i18n.js";
 import { tr } from "./translate.js";
 import { w, s as str } from "./words.js";
 import { lightbox } from "./posts.js";
+import { player, recorder, stopPlaying } from "./voice.js";
+import { startCall } from "./calls.js";
 
 const chatId = (a, b) => a < b ? `${a}_${b}` : `${b}_${a}`;
 
@@ -22,7 +24,9 @@ async function deliver(to, msg, preview, file, kind) {
   await set(node, { senderId: uid(), time, uploadStatus: file ? "uploading" : "sent", ...msg });
   if (file) {
     try {
-      const url = (await upload(file, kind)).secure_url;
+      let url = (await upload(file, kind)).secure_url;
+      /* phones record in different formats; .m4a plays on the app and on every browser */
+      if (msg.type === "voice") url = url.replace(/\.[a-z0-9]+$/i, ".m4a");
       /* older app versions have no video bubble, so the link is kept as text too */
       await update(node, { mediaUrl: url, uploadStatus: "sent", ...(msg.type === "video" ? { text: url } : {}) });
     } catch (e) { await update(node, { uploadStatus: "failed" }); throw e; }
@@ -117,8 +121,9 @@ function thread(pane, other) {
   user(other).then(u => { name.textContent = nameOf(u); pic.replaceChildren(avatar(photoOf(u), nameOf(u))); });
   let translate = false, rows = [], replying = null, otherName = "";
   user(other).then(u => { otherName = nameOf(u); if (rows.length) draw(false); });
-  const tbtn = h("button", { class: "chip", onclick: () => { translate = !translate; tbtn.classList.toggle("on", translate); draw(); } }, "🌐 " + t("translate"));
-  const log = h("div", { class: "log" });
+  const tbtn = h("button", { class: "chip", "aria-label": t("translate"), onclick: () => { translate = !translate; tbtn.classList.toggle("on", translate); draw(); } }, "🌐");
+  const callBtn = (video, label, icon) => h("button", { type: "button", class: "icon", "aria-label": str(label), onclick: () => startCall(other, video) }, icon);
+  const log = h("div", { class: "log" }), players = new Map();
   const replyBar = h("div", { class: "replybar", hidden: true });
   const who = sender => sender === uid() ? w("You") : otherName;
 
@@ -140,7 +145,7 @@ function thread(pane, other) {
     let x0 = null, y0 = 0, dx = 0, hold;
     const reset = () => { clearTimeout(hold); x0 = null; dx = 0; el.style.transform = ""; el.classList.remove("armed"); };
     el.addEventListener("pointerdown", e => {
-      if (e.button > 0 || e.target.closest("audio,video,.quote")) return;
+      if (e.button > 0 || e.target.closest("video,button,.wave,.quote")) return;
       x0 = e.clientX; y0 = e.clientY; dx = 0;
       hold = setTimeout(() => { reset(); actions(m); }, 480);
     });
@@ -170,7 +175,11 @@ function thread(pane, other) {
     if (m.uploadStatus === "uploading") body = h("em", {}, t("uploading"));
     else if (m.type === "image" && url) body = h("img", { src: url, alt: "", draggable: "false", onclick: () => lightbox(url) });
     else if (m.type === "video" && url) body = h("video", { src: url, controls: true, preload: "metadata", playsinline: true });
-    else if (m.type === "voice" && url) body = h("audio", { src: url, controls: true, preload: "none" });
+    else if (m.type === "voice" && url) {
+      /* kept between redraws so a playing note is not reset */
+      if (!players.has(m.key + url)) players.set(m.key + url, player(url, m.duration, m.key));
+      body = players.get(m.key + url);
+    }
     else body = translate && !mine ? tr(m.text || "") : h("div", { class: "txt", dir: "auto" }, m.text || "⚠");
     const quote = m.replyTo?.text && h("button", { type: "button", class: "quote", onclick: () => jump(m.replyTo.id) },
       h("b", {}, who(m.replyTo.senderId)), h("span", {}, m.replyTo.text));
@@ -202,14 +211,20 @@ function thread(pane, other) {
     }
   } }, "📎");
 
-  pane.append(h("header", {}, h("a", { class: "icon back", href: "#/messages", "aria-label": "back" }, "‹"), pic, h("div", { class: "grow" }, name), tbtn), log, replyBar,
+  const sendBtn = h("button", { class: "icon send", "aria-label": t("send") }, "➤");
+  let mic;
+  pane.append(h("header", {}, h("a", { class: "icon back", href: "#/messages", "aria-label": "back" }, "‹"), pic, h("div", { class: "grow" }, name), callBtn(false, "Voice call", "📞"), callBtn(true, "Video call", "📹"), tbtn), log, replyBar,
     h("form", { class: "cform", onsubmit: e => {
       e.preventDefault();
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
-      send({ type: "text", text }, text).catch(err => { input.value = text; fail(err); });
-    } }, attach, input, h("button", { class: "icon send", "aria-label": t("send") }, "➤")));
+      mic.swap();
+      send({ type: "text", text }, text).catch(err => { input.value = text; mic.swap(); fail(err); });
+    } }, attach, input, sendBtn));
+  mic = recorder(pane.querySelector(".cform"), input, sendBtn, (file, ms) =>
+    send({ type: "voice", mediaUrl: "", duration: ms }, "Voice message", file, "video").catch(fail));
+  state.subs.push(() => { mic.cancel(); stopPlaying(); });
 
   state.subs.push(onValue(query(R(base), orderByChild("time"), limitToLast(200)), s => {
     const before = rows.at(-1)?.key, first = !rows.length;

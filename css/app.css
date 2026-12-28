@@ -109,3 +109,22 @@ main.messages .chats{height:calc(100dvh - 30px)}
 .subbar+main .chats h2,.subbar+main .chats h3{display:none}
 .pstats span{display:block;text-transform:capitalize}
 .word{align-self:center;margin-top:0}
+
+/* swipe to reply, quotes, forwarding */
+.log{overflow-x:hidden}
+.msg{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;position:relative;transition:transform .15s}
+.msg.armed::before{content:"↩";position:absolute;top:30%;inset-inline-start:-4px;font-size:20px;color:var(--blue)}
+.msg.flash .bubble{outline:3px solid var(--blue2)}
+.quote{display:flex;flex-direction:column;text-align:start;min-width:0;border-inline-start:4px solid var(--blue);background:#00000012;border-radius:10px;padding:6px 10px;margin-bottom:6px;font-size:13px;color:inherit}
+.bubble .quote{width:100%}
+.msg.mine .quote{border-color:#fff;background:#ffffff30}
+.quote b{font-size:12px}.quote span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+.fwd{display:block;font-size:12px;opacity:.75;margin-bottom:3px}
+.replybar{display:flex;gap:8px;align-items:center;padding:8px 10px 0;border-top:1px solid var(--line)}
+.replybar .quote{margin:0}
+.veil{position:fixed;inset:0;z-index:50;background:#0008;display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:560px;max-height:80vh;display:flex;flex-direction:column;gap:8px;background:var(--card);color:var(--ink);border-radius:24px 24px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+.sheet>button:not(.solid){padding:14px;text-align:start;font-weight:700}
+.people{overflow-y:auto;min-height:120px}
+.people label{display:flex;flex-direction:row;text-align:start;gap:12px;align-items:center;padding:9px 4px;font-weight:600}
+.people input{width:22px;height:22px;accent-color:var(--blue)}

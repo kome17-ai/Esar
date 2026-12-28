@@ -4,6 +4,8 @@ import { lang } from "./i18n.js";
 import { label } from "./translate.js";
 
 const FR = {
+  "Reply": "Répondre", "Forward": "Transférer", "Forwarded": "Transféré", "Copy": "Copier", "You": "Vous", "Forward to": "Transférer à", "Search people": "Rechercher des personnes",
+  "No one found": "Personne trouvée", "Up to 5 people at a time": "5 personnes au maximum à la fois", "That message is no longer here": "Ce message n'est plus là",
   "House": "Maison", "Search the house": "Rechercher dans la maison", "Latest from the house": "Dernières nouvelles de la maison", "Photo / Video": "Photo / Vidéo",
   "Create post": "Créer une publication", "Everyone": "Tout le monde", "Add to your post": "Ajouter à votre publication", "Video": "Vidéo",
   "Share a note, photo or video with the house.": "Partagez une note, une photo ou une vidéo avec la maison.", "Notifications": "Notifications", "No notifications yet": "Aucune notification",

@@ -44,13 +44,7 @@ export function card(id, data, onGone) {
     if (isVerified(u)) who.after(tick());
   });
   const feel = p.feeling && h("span", { class: "muted" }, ` · ${p.feelingEmoji || ""} ${FEELINGS[p.feeling.toLowerCase()] ? t(p.feeling.toLowerCase()) : p.feeling}`);
-  const saveItem = h("button", { onclick: () => {
-    const on = !state.saved[id];
-    if (on) state.saved[id] = true; else delete state.saved[id];
-    set(R(`users/${uid()}/savedPosts/${id}`), on || null).catch(fail);
-    menu.hidden = true; paint();
-  } });
-  const menu = h("div", { class: "menu", hidden: true }, saveItem,
+  const menu = h("div", { class: "menu", hidden: true },
     mine ? h("button", { onclick: () => confirm(t("confirm_del")) && remove(R("posts/" + id)).then(() => onGone(id)).catch(fail) }, "🗑 " + t("delete"))
       : [h("button", { onclick: () => { state.hidden[id] = true; set(R(`users/${uid()}/hiddenPosts/${id}`), true).catch(fail); onGone(id); } }, "🙈 " + t("hide_p")),
          h("button", { onclick: () => { menu.hidden = true; set(R(`reports/${id}/${uid()}`), { uid: uid(), time: Date.now() }).then(() => toast(t("reported"))).catch(fail); } }, "🚩 " + t("report"))]);
@@ -60,12 +54,10 @@ export function card(id, data, onGone) {
 
   const title = p.title_en && p.title_en !== textOf(p) ? tr(p.title_en, "txt title") : null;
 
-  /* the app's four pills: comments, shares, reactions, views */
-  const likeBtn = h("button", { class: "act like" });
-  const commentBtn = h("button", { class: "act", "aria-label": t("comment"), onclick: () => toggle() });
-  const shareBtn = h("button", { class: "act", "aria-label": t("share"), onclick: () => share() });
-  const viewsPill = h("span", { class: "act" });
+  /* summary + actions */
+  const summary = h("button", { class: "summary" }), counts = h("button", { class: "counts", onclick: () => toggle() });
   let nComments = 0;
+  const likeBtn = h("button", { class: "act like" });
   const picker = h("div", { class: "picker", hidden: true }, REACTIONS.map(r => h("button", { type: "button", "aria-label": r, onclick: () => { picker.hidden = true; react(r); } }, r)));
   let hold, held = false;
   likeBtn.addEventListener("pointerdown", () => { held = false; hold = setTimeout(() => { held = true; picker.hidden = false; }, 420); });
@@ -75,6 +67,12 @@ export function card(id, data, onGone) {
     if (held) { held = false; return; }
     picker.hidden = true; react(p.likes?.[uid()] ? null : "❤️");
   });
+  const saveBtn = h("button", { class: "act", onclick: () => {
+    const on = !state.saved[id];
+    if (on) state.saved[id] = true; else delete state.saved[id];
+    set(R(`users/${uid()}/savedPosts/${id}`), on || null).catch(fail);
+    paint();
+  } });
   const share = async () => {
     const url = location.origin + location.pathname + "#/post/" + id;
     try {
@@ -92,22 +90,28 @@ export function card(id, data, onGone) {
       runTransaction(R(`posts/${id}/views`), n => (n || 0) + 1).catch(() => {});
     }
   }
-  const icon = d => { const i = h("i", { class: "ico " + d }); return i; };
   function paint() {
-    const likes = Object.keys(p.likes || {}).length, mineR = p.likes?.[uid()];
-    commentBtn.replaceChildren(icon("chat"), h("span", {}, String(nComments)));
-    shareBtn.replaceChildren(icon("up"), h("span", {}, String(Number(p.shares) || 0)));
+    const likes = Object.entries(p.likes || {}), tally = {};
+    likes.forEach(([, v]) => { const e = asEmoji(v); tally[e] = (tally[e] || 0) + 1; });
+    const top = Object.keys(tally).sort((a, b) => tally[b] - tally[a]).slice(0, 3);
+    summary.replaceChildren(...(likes.length ? [h("span", { class: "emo" }, top.join("")), " " + likes.length] : []));
+    summary.onclick = () => toast(Object.entries(tally).map(([e, n]) => `${e} ${n}`).join("   "));
+    const mineR = p.likes?.[uid()];
     likeBtn.className = "act like" + (mineR ? " on" : "");
-    likeBtn.replaceChildren(mineR ? h("b", {}, asEmoji(mineR)) : icon("heart"), h("span", {}, String(likes)));
-    viewsPill.replaceChildren(icon("bars"), h("span", {}, String(Number(p.views) || 0)));
-    saveItem.textContent = (state.saved[id] ? "★ " : "☆ ") + t(state.saved[id] ? "unsave" : "save");
+    likeBtn.replaceChildren(h("b", {}, mineR ? asEmoji(mineR) : "♡"), h("span", {}, t("like")));
+    counts.textContent = [nComments ? `${nComments} 💬` : "", p.shares ? `${p.shares} ↗` : ""].filter(Boolean).join("   ");
+    saveBtn.className = "act" + (state.saved[id] ? " on" : "");
+    saveBtn.replaceChildren(h("b", {}, state.saved[id] ? "★" : "☆"), h("span", {}, t(state.saved[id] ? "unsave" : "save")));
   }
   state.subs.push(onValue(R("comments/" + id), s => {
     nComments = 0; s.forEach(c => { nComments += 1 + Object.keys(c.val().replies || {}).length; }); paint();
   }));
 
   const el = h("article", { class: "card post", id: "p-" + id }, head, title, textOf(p) ? tr(textOf(p)) : null, media(p),
-    h("div", { class: "actions" }, picker, commentBtn, shareBtn, likeBtn, viewsPill),
+    h("div", { class: "stats" }, summary, counts),
+    h("div", { class: "actions" }, picker, likeBtn,
+      h("button", { class: "act", onclick: toggle }, h("b", {}, "💬"), h("span", {}, t("comment"))),
+      h("button", { class: "act", onclick: share }, h("b", {}, "↗"), h("span", {}, t("share"))), saveBtn),
     comments);
   paint();
   return { el, update: d => { p = d; paint(); }, open: () => comments.hidden && toggle() };

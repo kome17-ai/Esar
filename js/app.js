@@ -8,6 +8,7 @@ import { feedPrefs } from "./prefs.js";
 import { feed, composer } from "./posts.js";
 import { messagesView } from "./chat.js";
 import { watchCalls } from "./calls.js";
+import { insights } from "./insights.js";
 import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
 
 document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }));
@@ -142,7 +143,8 @@ function profile(id) {
         u.username && h("p", { class: "muted" }, "@" + u.username),
         form || [bio && h("div", { class: "bio" }, tr(bio)),
           u.location && h("p", { class: "info" }, ico("pin"), u.location),
-          u.joined && h("p", { class: "info" }, ico("calendar"), w("Joined"), " " + u.joined)]),
+          u.joined && h("p", { class: "info" }, ico("calendar"), w("Joined"), " " + u.joined),
+          mine && h("a", { class: "insbtn", href: "#/insights" }, ico("bars"), w("Insights"))]),
       h("div", { class: "pstats" }, stat(count, t("posts")), stat(h("b", {}, String(Object.keys(followers).length)), t("followers")), stat(h("b", {}, String(Object.keys(following).length)), t("following"))),
       h("div", { class: "ptabs" }, tabBtn("posts", t("posts")), tabBtn("reels", w("Reels"))));
   }
@@ -248,6 +250,7 @@ export function render() {
   else if (a === "create") view = [h("main", { class: "creating" }, composer())];
   else if (a === "messages") { page = "messages"; view = b ? [h("main", { class: "messages" }, messagesView(b))] : titled(t("messages"), messagesView(b)); }
   else if (a === "saved") view = titled(t("saved"), feed({ saved: true }));
+  else if (a === "insights") view = titled(w("Insights"), insights());
   else if (a === "notifications") view = titled(w("Notifications"), notifications());
   else if (a === "settings") view = PAGES[b] ? titled(w(PAGES[b][0]), PAGES[b][1]()) : titled(t("settings"), settings());
   else if (a === "post" && b) view = titled(t("post"), feed({ one: b }));

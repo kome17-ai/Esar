@@ -155,3 +155,10 @@ main.messages .chats{height:calc(100dvh - 30px)}
 .cbtn{width:62px;height:62px;border-radius:50%;background:#ffffff2e;color:#fff;font-size:24px}
 .cbtn.red{background:#e5383b}.cbtn.green{background:#1f9d55}.cbtn.off{background:#fff;filter:grayscale(1)}
 .wave{min-width:0;overflow:hidden}.voice{min-width:0;width:232px;max-width:100%}.voice>button,.voice small{flex:none}
+
+/* insights */
+.insbtn{display:flex;align-items:center;justify-content:center;gap:10px;background:var(--soft);color:var(--blue);font-weight:800;border-radius:20px;padding:14px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+main h2{margin:14px 4px 4px;font-size:20px}main h2+.muted{margin:0 4px 10px}
+.stat small{display:block;font-weight:700}.stat b{display:block;font-size:30px}.stat em{font-style:normal;font-size:13px;font-weight:700;color:var(--muted)}
+.stat.good em{color:var(--green)}.stat.rate b{color:#d32f2f}

@@ -3,13 +3,13 @@ import { auth, R, get, set, push, update, remove, onValue, query, orderByChild, 
 import { h, toast, user, nameOf, photoOf, avatar, notify, state, uid, ic } from "./ui.js";
 import { w, s } from "./words.js";
 
-const LIVEKIT_URL = "wss://esarlive-4kuk3n9u.livekit.cloud";
+export const LIVEKIT_URL = "wss://esarlive-4kuk3n9u.livekit.cloud";
 const TOKEN_URL = "https://esar-notify-server.onrender.com/livekit/token";
 const SDK = "https://cdn.jsdelivr.net/npm/livekit-client@2.22.0/dist/livekit-client.umd.min.js";
 
 let call = null;
 
-const loadSdk = () => window.LivekitClient ? Promise.resolve() : new Promise((ok, no) => {
+export const loadSdk = () => window.LivekitClient ? Promise.resolve() : new Promise((ok, no) => {
   const el = h("script", { src: SDK });
   el.onload = ok;
   el.onerror = () => { el.remove(); no(new Error("sdk")); };

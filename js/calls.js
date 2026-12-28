@@ -1,6 +1,6 @@
 /* Voice and video calls. They use the same "calls" records and LiveKit rooms as the Android app. */
 import { auth, R, get, set, push, update, remove, onValue, query, orderByChild, equalTo, limitToLast } from "./fb.js";
-import { h, toast, user, nameOf, photoOf, avatar, notify, state, uid } from "./ui.js";
+import { h, toast, user, nameOf, photoOf, avatar, notify, state, uid, ic } from "./ui.js";
 import { w, s } from "./words.js";
 
 const LIVEKIT_URL = "wss://esarlive-4kuk3n9u.livekit.cloud";
@@ -55,11 +55,14 @@ function screen(c) {
   c.local = h("div", { class: "local" });
   c.status = h("p", {});
   c.bar = h("div", { class: "callbar" });
-  c.face = h("div", { class: "face" }, avatar(c.photo, c.name, 120), h("h2", {}, c.name), c.status);
-  c.el = h("div", { class: "callscreen" }, c.remote, c.face, c.local, c.bar);
+  c.title = h("h2", {}, c.name);
+  c.face = h("div", { class: "face" }, avatar(c.photo, c.name, 140));
+  c.head = h("div", { class: "chead" }, h("small", {}, "Esar · ", w(c.video ? "Video call" : "Voice call")), c.title, c.status);
+  c.el = h("div", { class: "callscreen" }, c.remote, c.head, c.face, c.local, c.bar);
   document.body.append(c.el);
 }
-const round = (label, icon, fn, cls = "") => h("button", { type: "button", class: "cbtn " + cls, "aria-label": label, onclick: fn }, icon);
+const round = (label, icon, fn, cls = "") => h("button", { type: "button", class: "cbtn " + cls, "aria-label": label, onclick: fn }, ic(icon));
+const named = (text, button) => h("span", { class: "named" }, button, h("small", {}, w(text)));
 
 function finish(c, message) {
   if (c.done) return;
@@ -92,6 +95,7 @@ async function join(c, token) {
   const answered = () => {
     if (c.clock || c.done) return;
     clearTimeout(c.timer);
+    c.el.classList.add("talking");
     const from = Date.now();
     const tick = () => { const n = Math.floor((Date.now() - from) / 1000); c.status.textContent = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
     tick(); c.clock = setInterval(tick, 1000);
@@ -115,15 +119,15 @@ async function join(c, token) {
   const camera = () => room.localParticipant.getTrackPublication(LK.Track.Source.Camera)?.videoTrack;
   const showSelf = () => { const t = camera(); if (t) { const el = t.attach(); el.muted = true; el.playsInline = true; c.local.replaceChildren(el); } };
   let muted = false, camOff = false, front = true;
-  const mic = round("mute", "🎤", async () => { muted = !muted; mic.classList.toggle("off", muted); await room.localParticipant.setMicrophoneEnabled(!muted).catch(() => {}); });
+  const mic = round("mute", "micro", async () => { muted = !muted; mic.classList.toggle("off", muted); mic.replaceChildren(ic(muted ? "mute" : "micro")); await room.localParticipant.setMicrophoneEnabled(!muted).catch(() => {}); });
   const buttons = [mic];
   if (c.video) {
     showSelf();
-    const cam = round("camera", "📷", async () => { camOff = !camOff; cam.classList.toggle("off", camOff); c.local.hidden = camOff; await room.localParticipant.setCameraEnabled(!camOff).catch(() => {}); if (!camOff) showSelf(); });
-    const flip = round("switch camera", "🔄", async () => { front = !front; await camera()?.restartTrack({ facingMode: front ? "user" : "environment" }).catch(() => {}); showSelf(); });
+    const cam = round("camera", "video", async () => { camOff = !camOff; cam.classList.toggle("off", camOff); cam.replaceChildren(ic(camOff ? "videooff" : "video")); c.local.hidden = camOff; await room.localParticipant.setCameraEnabled(!camOff).catch(() => {}); if (!camOff) showSelf(); });
+    const flip = round("switch camera", "flip", async () => { front = !front; await camera()?.restartTrack({ facingMode: front ? "user" : "environment" }).catch(() => {}); showSelf(); });
     buttons.push(cam, flip);
   }
-  c.bar.replaceChildren(...buttons, round("end call", "📞", () => hangUp(c, "ended"), "red"));
+  c.bar.replaceChildren(...buttons, round("end call", "hang", () => hangUp(c, "ended"), "red"));
   c.status.textContent = s("Waiting for the other person…");
   if (room.remoteParticipants.size) answered();
   else c.timer = setTimeout(() => hangUp(c, "ended"), 40000);
@@ -140,7 +144,7 @@ export async function startCall(other, video) {
   const c = call = { id: node.key, other, video, caller: true, name: nameOf(u), photo: photoOf(u) };
   screen(c);
   c.status.textContent = s("Calling…");
-  c.bar.replaceChildren(round("end call", "📞", () => hangUp(c, "cancelled"), "red"));
+  c.bar.replaceChildren(round("end call", "hang", () => hangUp(c, "cancelled"), "red"));
   let token;
   try {
     await set(node, { callId: c.id, callerId: uid(), callerName: nameOf(state.me), callerPhoto: photoOf(me),
@@ -167,7 +171,7 @@ export async function startCall(other, video) {
 function incoming(id, d) {
   const c = call = { id, other: d.callerId, video: d.type === "video", caller: false, name: d.callerName || "Esar", photo: d.callerPhoto || "" };
   screen(c);
-  user(d.callerId).then(u => { c.name = nameOf(u); c.face.querySelector("h2").textContent = c.name; c.face.firstChild.replaceWith(avatar(photoOf(u), c.name, 120)); });
+  user(d.callerId).then(u => { c.name = nameOf(u); c.title.textContent = c.name; c.face.replaceChildren(avatar(photoOf(u), c.name, 140)); });
   c.status.replaceChildren(w(c.video ? "Incoming video call" : "Incoming voice call"));
   c.quiet = ring();
   let answering = false;
@@ -182,11 +186,11 @@ function incoming(id, d) {
     if (c.done) return;
     try {
       await update(R("calls/" + id), { status: "accepted", acceptedAt: Date.now() });
-      c.bar.replaceChildren(round("end call", "📞", () => hangUp(c, "ended"), "red"));
+      c.bar.replaceChildren(round("end call", "hang", () => hangUp(c, "ended"), "red"));
       await join(c, token);
     } catch (e) { failed(c, e); }
   };
-  c.bar.replaceChildren(round("decline", "✕", () => hangUp(c, "rejected"), "red"), round("accept", "✓", accept, "green"));
+  c.bar.replaceChildren(named("Decline", round("decline", "hang", () => hangUp(c, "rejected"), "red")), named("Accept", round("accept", c.video ? "video" : "phone", accept, "green")));
   c.off = onValue(R("calls/" + id + "/status"), x => {
     const st = x.val();
     if (st === "rejected" || st === "cancelled" || st === "ended") finish(c, "Call ended");

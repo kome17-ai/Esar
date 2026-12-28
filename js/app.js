@@ -6,7 +6,7 @@ import { tr } from "./translate.js";
 import { w, s } from "./words.js";
 import { feedPrefs } from "./prefs.js";
 import { feed, composer } from "./posts.js";
-import { messagesView } from "./chat.js";
+import { messagesView, markDelivered } from "./chat.js";
 import { watchCalls } from "./calls.js";
 import { insights } from "./insights.js";
 import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
@@ -14,6 +14,7 @@ import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
 document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }));
 const root = document.getElementById("app");
 let unread = 0, stop = [];
+const arrived = {};
 
 export const langSelect = () => h("select", { class: "lang", "aria-label": t("language"), onchange: e => {
   setLang(e.target.value);
@@ -275,7 +276,11 @@ export async function enter() {
     onValue(R("users/" + me), x => { state.me = x.val() || {}; }),
     onValue(R("following/" + me), x => feedPrefs.following(x.val() || {}, me)),
     onValue(R("chats/" + me), x => {
-      unread = 0; x.forEach(c => { unread += Number(c.val().unreadCount) || 0; });
+      unread = 0; x.forEach(c => {
+        const n = Number(c.val().unreadCount) || 0;
+        unread += n;
+        if (n && arrived[c.key] !== c.val().time) { arrived[c.key] = c.val().time; markDelivered(c.key).catch(() => {}); }
+      });
       const b = document.querySelector('[data-tab="messages"] .badge');
       if (b) { b.hidden = !unread; b.textContent = unread; }
     }));

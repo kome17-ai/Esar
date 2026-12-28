@@ -4,6 +4,18 @@ import { lang } from "./i18n.js";
 import { label } from "./translate.js";
 
 const FR = {
+  "Today": "Aujourd'hui",
+  "Yesterday": "Hier",
+  "Sending": "Envoi",
+  "Sent": "Envoyé",
+  "Delivered": "Distribué",
+  "Seen": "Vu",
+  "Not sent": "Non envoyé",
+  "Decline": "Refuser",
+  "Accept": "Accepter",
+  "Camera": "Appareil photo",
+  "Photo": "Photo",
+  "Voice message": "Message vocal",
   "Insights": "Statistiques",
   "Overview": "Vue d'ensemble",
   "Your performance over the last 30 days": "Vos performances des 30 derniers jours",

@@ -1,6 +1,6 @@
 import { R, set, get, push, update, onValue, runTransaction, query, orderByChild, limitToLast } from "./fb.js";
-import { h, safe, fail, toast, user, nameOf, photoOf, avatar, ago, pick, upload, videoInfo, notify, state, uid } from "./ui.js";
-import { t } from "./i18n.js";
+import { h, safe, fail, toast, user, nameOf, photoOf, avatar, ago, pick, upload, ic, videoInfo, notify, state, uid } from "./ui.js";
+import { t, lang } from "./i18n.js";
 import { tr } from "./translate.js";
 import { w, s as str } from "./words.js";
 import { lightbox } from "./posts.js";
@@ -10,7 +10,37 @@ import { startCall } from "./calls.js";
 const chatId = (a, b) => a < b ? `${a}_${b}` : `${b}_${a}`;
 
 /* one short line that stands for a message */
-const kindOf = m => m.type === "image" ? "📷 Photo" : m.type === "video" ? "🎥 Video" : m.type === "voice" ? "🎤 Voice" : String(m.text || "").slice(0, 120);
+const kindOf = m => m.type === "image" ? "Photo" : m.type === "video" ? "Video" : m.type === "voice" ? "Voice message" : String(m.text || "").slice(0, 120);
+const kindIcon = { "Photo": "image", "Video": "video", "Voice message": "micro" };
+const plain = text => String(text || "").replace(/^(📷|🎥|🎤) /, "");
+
+/* messages the database has not confirmed yet show a clock */
+const waiting = new Set();
+
+const clockTime = ms => ms ? new Date(ms).toLocaleTimeString(lang(), { hour: "2-digit", minute: "2-digit" }) : "";
+function dayName(ms) {
+  const d = new Date(ms || Date.now()), today = new Date(), before = new Date(Date.now() - 86400000);
+  if (d.toDateString() === today.toDateString()) return str("Today");
+  if (d.toDateString() === before.toDateString()) return str("Yesterday");
+  return d.toLocaleDateString(lang(), { day: "numeric", month: "long", year: "numeric" });
+}
+
+/* clock, one tick (sent), two ticks (arrived), two blue ticks (seen) */
+function ticks(m, answered) {
+  const [kind, label] = m.uploadStatus === "failed" ? ["failed", "Not sent"]
+    : waiting.has(m.key) || m.uploadStatus === "uploading" ? ["clock", "Sending"]
+    : m.seen || answered ? ["two seen", "Seen"]
+    : m.delivered ? ["two", "Delivered"] : ["one", "Sent"];
+  return h("span", { class: "rcpt " + kind, role: "img", "aria-label": str(label), title: str(label) });
+}
+
+/* tells the other side their messages reached this phone */
+export async function markDelivered(id) {
+  const snap = await get(query(R("messages/" + id), orderByChild("time"), limitToLast(30)));
+  const changes = {}, now = Date.now();
+  snap.forEach(n => { const m = n.val(); if (m.senderId !== uid() && !m.delivered && m.uploadStatus !== "uploading") changes[n.key + "/delivered"] = now; });
+  if (Object.keys(changes).length) await update(R("messages/" + id), changes);
+}
 
 function summary(id, owner, peer, last, time, unread) {
   const path = `chats/${owner}/${id}`;
@@ -21,7 +51,10 @@ function summary(id, owner, peer, last, time, unread) {
 /* writes a message into the chat with "to", uploading its file first if there is one */
 async function deliver(to, msg, preview, file, kind) {
   const id = chatId(uid(), to), node = push(R("messages/" + id)), time = Date.now();
+  waiting.add(node.key);
   await set(node, { senderId: uid(), time, uploadStatus: file ? "uploading" : "sent", ...msg });
+  waiting.delete(node.key);
+  dispatchEvent(new Event("esar-sent"));
   if (file) {
     try {
       let url = (await upload(file, kind)).secure_url;
@@ -107,7 +140,7 @@ export function messagesView(other) {
       const name = h("b", {}, "…"), pic = h("span", {}, avatar("", "E", 46));
       user(c.otherUser).then(u => { name.textContent = nameOf(u); pic.replaceChildren(avatar(photoOf(u), nameOf(u), 46)); });
       return h("a", { class: "chatrow" + (c.otherUser === other ? " on" : ""), href: "#/messages/" + c.otherUser }, pic,
-        h("span", { class: "grow" }, name, h("small", { class: "muted" }, c.lastMessage || "")),
+        h("span", { class: "grow" }, name, h("small", { class: "muted last" }, kindIcon[c.lastMessage] ? [ic(kindIcon[c.lastMessage]), str(c.lastMessage)] : c.lastMessage || "")),
         h("small", { class: "muted" }, ago(c.time), c.unreadCount > 0 && c.otherUser !== other ? h("i", { class: "badge" }, String(c.unreadCount)) : null));
     }) : [h("p", { class: "muted center" }, t("nochats"))]));
   }, fail));
@@ -121,8 +154,8 @@ function thread(pane, other) {
   user(other).then(u => { name.textContent = nameOf(u); pic.replaceChildren(avatar(photoOf(u), nameOf(u))); });
   let translate = false, rows = [], replying = null, otherName = "";
   user(other).then(u => { otherName = nameOf(u); if (rows.length) draw(false); });
-  const tbtn = h("button", { class: "chip", "aria-label": t("translate"), onclick: () => { translate = !translate; tbtn.classList.toggle("on", translate); draw(); } }, "🌐");
-  const callBtn = (video, label, icon) => h("button", { type: "button", class: "icon", "aria-label": str(label), onclick: () => startCall(other, video) }, icon);
+  const tbtn = h("button", { type: "button", class: "icon", "aria-label": t("translate"), onclick: () => { translate = !translate; tbtn.classList.toggle("on", translate); draw(false); } }, ic("globe"));
+  const callBtn = (video, label, icon) => h("button", { type: "button", class: "icon", "aria-label": str(label), onclick: () => startCall(other, video) }, ic(icon));
   const log = h("div", { class: "log" }), players = new Map();
   const replyBar = h("div", { class: "replybar", hidden: true });
   const who = sender => sender === uid() ? w("You") : otherName;
@@ -130,15 +163,15 @@ function thread(pane, other) {
   const stopReply = () => { replying = null; replyBar.hidden = true; };
   const reply = m => {
     replying = { id: m.key, senderId: m.senderId, text: kindOf(m) };
-    replyBar.replaceChildren(h("div", { class: "quote grow" }, h("b", {}, who(m.senderId)), h("span", {}, replying.text)),
-      h("button", { type: "button", class: "icon", "aria-label": "close", onclick: stopReply }, "×"));
+    replyBar.replaceChildren(h("div", { class: "quote grow" }, h("b", {}, who(m.senderId)), h("span", {}, str(replying.text))),
+      h("button", { type: "button", class: "icon", "aria-label": "close", onclick: stopReply }, ic("close")));
     replyBar.hidden = false;
     input.focus();
   };
   const actions = m => {
     const item = (label, fn) => h("button", { type: "button", onclick: () => { close(); fn(); } }, label);
-    const close = sheet(item(["↩ ", w("Reply")], () => reply(m)), item(["➦ ", w("Forward")], () => forwardSheet(m)),
-      m.text && m.type !== "video" ? item(["⧉ ", w("Copy")], () => navigator.clipboard.writeText(m.text).then(() => toast(t("copied"))).catch(fail)) : null);
+    const close = sheet(item([ic("reply"), w("Reply")], () => reply(m)), item([ic("forward"), w("Forward")], () => forwardSheet(m)),
+      m.text && m.type !== "video" ? item([ic("copy"), w("Copy")], () => navigator.clipboard.writeText(m.text).then(() => toast(t("copied"))).catch(fail)) : null);
   };
   /* swipe a message sideways to reply; hold it for more */
   const gestures = (el, m) => {
@@ -169,30 +202,65 @@ function thread(pane, other) {
     el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1200);
   };
 
-  const bubble = m => {
+  /* the small photo with a microphone that sits beside a voice note */
+  const face = sender => {
+    const pic = h("span", {}, avatar("", "E", 42));
+    user(sender).then(u => pic.replaceChildren(avatar(photoOf(u), nameOf(u), 42)));
+    return h("span", { class: "vface" }, pic, ic("micro"));
+  };
+  const bubble = (m, answered) => {
     const mine = m.senderId === uid(), url = safe(m.mediaUrl);
-    let body;
+    let body, kind = "text";
     if (m.uploadStatus === "uploading") body = h("em", {}, t("uploading"));
-    else if (m.type === "image" && url) body = h("img", { src: url, alt: "", draggable: "false", onclick: () => lightbox(url) });
-    else if (m.type === "video" && url) body = h("video", { src: url, controls: true, preload: "metadata", playsinline: true });
+    else if (m.type === "image" && url) { kind = "media"; body = h("img", { src: url, alt: "", draggable: "false", onclick: () => lightbox(url) }); }
+    else if (m.type === "video" && url) { kind = "media"; body = h("video", { src: url, controls: true, preload: "metadata", playsinline: true }); }
     else if (m.type === "voice" && url) {
+      kind = "audio";
       /* kept between redraws so a playing note is not reset */
-      if (!players.has(m.key + url)) players.set(m.key + url, player(url, m.duration, m.key));
+      if (!players.has(m.key + url)) players.set(m.key + url, player(url, m.duration, m.key, face(m.senderId)));
       body = players.get(m.key + url);
     }
-    else body = translate && !mine ? tr(m.text || "") : h("div", { class: "txt", dir: "auto" }, m.text || "⚠");
+    else body = translate && !mine ? tr(m.text || "") : h("span", { class: "txt", dir: "auto" }, m.text || "⚠");
     const quote = m.replyTo?.text && h("button", { type: "button", class: "quote", onclick: () => jump(m.replyTo.id) },
-      h("b", {}, who(m.replyTo.senderId)), h("span", {}, m.replyTo.text));
+      h("b", {}, who(m.replyTo.senderId)), h("span", {}, str(plain(m.replyTo.text))));
+    const meta = h("span", { class: "meta" }, clockTime(m.time), mine ? ticks(m, answered) : null);
     const el = h("div", { class: "msg" + (mine ? " mine" : ""), "data-key": m.key },
-      h("div", { class: "bubble" }, m.forwarded && h("i", { class: "fwd" }, "➦ ", w("Forwarded")), quote, body), h("small", { class: "muted" }, ago(m.time)));
+      h("div", { class: "bubble " + kind }, m.forwarded && h("i", { class: "fwd" }, ic("forward"), w("Forwarded")), quote, body, meta));
     gestures(el, m);
     return el;
   };
   function draw(toEnd = true) {
-    const top = log.scrollTop;
-    log.replaceChildren(...rows.map(bubble));
+    const top = log.scrollTop, els = [];
+    /* anything sent before their latest reply has been read */
+    const reply = rows.reduce((t, m) => m.senderId === other ? Math.max(t, m.time || 0) : t, 0);
+    let day = "", last = "";
+    for (const m of rows) {
+      const d = dayName(m.time);
+      if (d !== day) { els.push(h("div", { class: "day" }, d)); day = d; last = ""; }
+      const el = bubble(m, (m.time || 0) < reply);
+      if (m.senderId !== last) el.classList.add("first");
+      last = m.senderId;
+      els.push(el);
+    }
+    log.replaceChildren(...els);
     log.scrollTop = toEnd ? log.scrollHeight : top;
   }
+
+  /* what is on screen has been seen */
+  const markSeen = () => {
+    if (document.visibilityState !== "visible") return;
+    const changes = {}, now = Date.now();
+    for (const m of rows) if (m.senderId === other && !m.seen && m.uploadStatus !== "uploading") {
+      changes[m.key + "/seen"] = now;
+      if (!m.delivered) changes[m.key + "/delivered"] = now;
+    }
+    if (Object.keys(changes).length) update(R(base), changes).catch(() => {});
+    if (rows.some(m => m.senderId === other)) set(R(`chats/${uid()}/${id}/unreadCount`), 0).catch(() => {});
+  };
+  const sent = () => draw(false);
+  addEventListener("esar-sent", sent);
+  document.addEventListener("visibilitychange", markSeen);
+  state.subs.push(() => { removeEventListener("esar-sent", sent); document.removeEventListener("visibilitychange", markSeen); });
 
   async function send(msg, preview, file, kind) {
     const quoted = replying;
@@ -201,19 +269,22 @@ function thread(pane, other) {
   }
 
   const input = h("input", { placeholder: t("typemsg"), dir: "auto", maxlength: 4000 });
-  const attach = h("button", { type: "button", class: "icon", "aria-label": t("photo"), onclick: async () => {
-    for (const f of await pick("image/*,video/*", true)) {
+  const sendPicked = async files => {
+    for (const f of files) {
       const video = f.type.startsWith("video");
       try {
         if (video) { const i = await videoInfo(f); if (i.duration > 90.5 || f.size > 100 * 1048576) { toast(t("e_video")); continue; } }
         await send({ type: video ? "video" : "image", mediaUrl: "" }, video ? "Video" : "Photo", f, video ? "video" : "image");
       } catch (e) { fail(e); }
     }
-  } }, "📎");
+  };
+  const lens = h("input", { type: "file", accept: "image/*,video/*", capture: "environment", hidden: true, onchange: () => { sendPicked([...lens.files]); lens.value = ""; } });
+  const camBtn = h("button", { type: "button", class: "icon camb", "aria-label": str("Camera"), onclick: () => lens.click() }, ic("camera"));
+  const attach = h("button", { type: "button", class: "icon", "aria-label": t("photo"), onclick: async () => sendPicked(await pick("image/*,video/*", true)) }, ic("clip"));
 
-  const sendBtn = h("button", { class: "icon send", "aria-label": t("send") }, "➤");
+  const sendBtn = h("button", { class: "icon send", "aria-label": t("send") }, ic("plane"));
   let mic;
-  pane.append(h("header", {}, h("a", { class: "icon back", href: "#/messages", "aria-label": "back" }, "‹"), pic, h("div", { class: "grow" }, name), callBtn(false, "Voice call", "📞"), callBtn(true, "Video call", "📹"), tbtn), log, replyBar,
+  pane.append(h("header", {}, h("a", { class: "icon back", href: "#/messages", "aria-label": "back" }, ic("back")), pic, h("div", { class: "grow" }, name), callBtn(true, "Video call", "video"), callBtn(false, "Voice call", "phone"), tbtn), log, replyBar,
     h("form", { class: "cform", onsubmit: e => {
       e.preventDefault();
       const text = input.value.trim();
@@ -221,7 +292,7 @@ function thread(pane, other) {
       input.value = "";
       mic.swap();
       send({ type: "text", text }, text).catch(err => { input.value = text; mic.swap(); fail(err); });
-    } }, attach, input, sendBtn));
+    } }, h("div", { class: "pill" }, input, attach, camBtn, lens), sendBtn));
   mic = recorder(pane.querySelector(".cform"), input, sendBtn, (file, ms) =>
     send({ type: "voice", mediaUrl: "", duration: ms }, "Voice message", file, "video").catch(fail));
   state.subs.push(() => { mic.cancel(); stopPlaying(); });
@@ -230,6 +301,6 @@ function thread(pane, other) {
     const before = rows.at(-1)?.key, first = !rows.length;
     rows = []; s.forEach(m => { rows.push({ ...m.val(), key: m.key }); });
     draw(first || rows.at(-1)?.key !== before);
-    if (rows.some(m => m.senderId === other)) set(R(`chats/${uid()}/${id}/unreadCount`), 0).catch(() => {});
+    markSeen();
   }, fail));
 }

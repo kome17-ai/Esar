@@ -104,3 +104,6 @@ export function notify(to, data) {
 }
 export const isVerified = u => u?.verified === true || u?.isVerified === true;
 export const tick = () => h("i", { class: "tick", title: "✓" }, "✓");
+
+/* a drawn icon; its shape lives in css/app.css */
+export const ic = name => h("span", { class: "ico " + name, "aria-hidden": "true" });

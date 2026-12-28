@@ -1,28 +1,30 @@
 /* Voice notes: hold to record, slide to cancel or lock; and the little player. */
-import { h, toast } from "./ui.js";
+import { h, toast, ic } from "./ui.js";
 import { s } from "./words.js";
 
 const clock = sec => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 let playing = null, speed = 1;
 
-export function player(url, ms, key) {
+export function player(url, ms, key, face) {
   const audio = new Audio();
   audio.preload = "none"; audio.src = url;
   let total = (Number(ms) || 0) / 1000, seed = [...String(key)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-  const bars = Array.from({ length: 26 }, () => { seed = (seed * 1103515245 + 12345) >>> 0; return h("i", { style: `height:${6 + (seed >>> 16) % 18}px` }); });
-  const btn = h("button", { type: "button", class: "vplay", "aria-label": "play" }, "▶");
+  const bars = Array.from({ length: 30 }, () => { seed = (seed * 1103515245 + 12345) >>> 0; return h("i", { style: `height:${4 + (seed >>> 16) % 20}px` }); });
+  const btn = h("button", { type: "button", class: "vplay", "aria-label": "play" }, ic("play"));
   const time = h("small", {}, clock(total));
   const rate = h("button", { type: "button", class: "vrate" }, speed + "×");
-  const wave = h("div", { class: "wave" }, bars);
+  const knob = h("b", { class: "knob" });
+  const wave = h("div", { class: "wave" }, bars, knob);
   const paint = () => {
     const d = total || audio.duration || 1, done = audio.currentTime / d * bars.length;
     bars.forEach((b, i) => b.classList.toggle("on", i < done));
+    knob.style.left = Math.min(100, done / bars.length * 100) + "%";
     time.textContent = clock(audio.paused && !audio.currentTime ? total : audio.currentTime);
   };
   audio.ontimeupdate = paint;
   audio.onloadedmetadata = () => { if (!total && isFinite(audio.duration)) total = audio.duration; paint(); };
-  audio.onplay = () => btn.textContent = "❚❚";
-  audio.onpause = () => btn.textContent = "▶";
+  audio.onplay = () => { btn.replaceChildren(ic("pause")); box.classList.add("playing"); };
+  audio.onpause = () => { btn.replaceChildren(ic("play")); box.classList.remove("playing"); };
   audio.onended = () => { audio.currentTime = 0; paint(); };
   audio.onerror = () => toast(s("This voice note cannot be played"));
   btn.onclick = () => {
@@ -37,17 +39,18 @@ export function player(url, ms, key) {
     paint();
   };
   rate.onclick = () => { speed = speed === 1 ? 1.5 : speed === 1.5 ? 2 : 1; rate.textContent = speed + "×"; audio.playbackRate = speed; };
-  return h("div", { class: "voice", dir: "ltr" }, btn, wave, time, rate);
+  const box = h("div", { class: "voice", dir: "ltr" }, h("span", { class: "vside" }, face, rate), btn, h("div", { class: "vmid" }, wave, time));
+  return box;
 }
 
 export const stopPlaying = () => playing?.pause();
 
 /* Turns a form into one with a WhatsApp-like microphone. onSend(file, milliseconds) */
 export function recorder(form, input, sendBtn, onSend) {
-  const mic = h("button", { type: "button", class: "icon send mic", "aria-label": "record" }, "🎤");
+  const mic = h("button", { type: "button", class: "icon send mic", "aria-label": "record" }, ic("micro"));
   const dot = h("span", { class: "recdot" }), time = h("b", {}, "0:00"), hint = h("span", { class: "grow" });
-  const trash = h("button", { type: "button", class: "icon", "aria-label": "delete" }, "🗑");
-  const go = h("button", { type: "button", class: "icon send", "aria-label": "send" }, "➤");
+  const trash = h("button", { type: "button", class: "icon", "aria-label": "delete" }, ic("trash"));
+  const go = h("button", { type: "button", class: "icon send", "aria-label": "send" }, ic("plane"));
   const panel = h("div", { class: "recpanel", hidden: true }, trash, dot, time, hint, go);
   form.append(panel, mic);
   const swap = () => { const typed = !!input.value.trim(); sendBtn.hidden = !typed; mic.hidden = typed; };

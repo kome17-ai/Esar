@@ -13,7 +13,7 @@ export function h(tag, props, ...kids) {
     else if (k === "class") e.className = v;
     else e.setAttribute(k, v === true ? "" : v);
   }
-  e.append(...kids.flat().filter(x => x != null && x !== false));
+  e.append(...kids.flat(Infinity).filter(x => x != null && x !== false));
   return e;
 }
 export const LOGO = "https://res.cloudinary.com/dtdohzvu/image/upload/v1798349479/grok_1794582794142_ftm6bq.png";
@@ -102,3 +102,5 @@ export function notify(to, data) {
   const name = nameOf(state.me);
   return set(push(R("notifications/" + to)), { senderId: uid(), senderName: name, senderPhoto: photoOf(state.me), time: Date.now(), ...data }).catch(() => {});
 }
+export const isVerified = u => u?.verified === true || u?.isVerified === true;
+export const tick = () => h("i", { class: "tick", title: "✓" }, "✓");

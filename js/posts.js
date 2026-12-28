@@ -1,7 +1,9 @@
 import { R, get, set, push, remove, onValue, runTransaction, query, orderByKey, orderByChild, equalTo, limitToLast } from "./fb.js";
-import { h, safe, toast, fail, user, nameOf, realName, myself, photoOf, avatar, ago, pick, upload, videoInfo, notify, state, uid } from "./ui.js";
+import { h, safe, toast, fail, user, isVerified, tick, nameOf, realName, myself, photoOf, avatar, ago, pick, upload, videoInfo, notify, state, uid } from "./ui.js";
 import { t } from "./i18n.js";
 import { tr } from "./translate.js";
+import { w, s } from "./words.js";
+import { feedPrefs } from "./prefs.js";
 
 export const REACTIONS = ["😂", "🙆", "❤️", "🔥", "✨"];
 export const FEELINGS = { happy: "😊", sad: "😢", excited: "🤩", loved: "🥰", blessed: "🙏", angry: "😠" };
@@ -39,22 +41,31 @@ export function card(id, data, onGone) {
   user(owner).then(u => {
     if (!realName(u)) return;
     who.textContent = nameOf(u); face.replaceChildren(avatar(photoOf(u), nameOf(u)));
+    if (isVerified(u)) who.after(tick());
   });
   const feel = p.feeling && h("span", { class: "muted" }, ` · ${p.feelingEmoji || ""} ${FEELINGS[p.feeling.toLowerCase()] ? t(p.feeling.toLowerCase()) : p.feeling}`);
-  const menu = h("div", { class: "menu", hidden: true },
+  const saveItem = h("button", { onclick: () => {
+    const on = !state.saved[id];
+    if (on) state.saved[id] = true; else delete state.saved[id];
+    set(R(`users/${uid()}/savedPosts/${id}`), on || null).catch(fail);
+    menu.hidden = true; paint();
+  } });
+  const menu = h("div", { class: "menu", hidden: true }, saveItem,
     mine ? h("button", { onclick: () => confirm(t("confirm_del")) && remove(R("posts/" + id)).then(() => onGone(id)).catch(fail) }, "🗑 " + t("delete"))
       : [h("button", { onclick: () => { state.hidden[id] = true; set(R(`users/${uid()}/hiddenPosts/${id}`), true).catch(fail); onGone(id); } }, "🙈 " + t("hide_p")),
          h("button", { onclick: () => { menu.hidden = true; set(R(`reports/${id}/${uid()}`), { uid: uid(), time: Date.now() }).then(() => toast(t("reported"))).catch(fail); } }, "🚩 " + t("report"))]);
   const head = h("header", {}, face,
-    h("div", { class: "grow" }, h("div", {}, who, feel), h("small", { class: "muted" }, ago(p.time), p.location ? " · 📍 " + p.location : "")),
-    h("button", { class: "icon", "aria-label": "menu", onclick: () => menu.hidden = !menu.hidden }, "⋯"), menu);
+    h("div", { class: "grow" }, h("div", {}, who, feel), h("small", { class: "muted" }, "🕘 " + ago(p.time), p.location ? " · 📍 " + p.location : "")),
+    h("button", { class: "icon", "aria-label": "menu", onclick: () => menu.hidden = !menu.hidden }, "⋮"), menu);
 
   const title = p.title_en && p.title_en !== textOf(p) ? tr(p.title_en, "txt title") : null;
 
-  /* summary + actions */
-  const summary = h("button", { class: "summary" }), counts = h("button", { class: "counts", onclick: () => toggle() });
-  let nComments = 0;
+  /* the app's four pills: comments, shares, reactions, views */
   const likeBtn = h("button", { class: "act like" });
+  const commentBtn = h("button", { class: "act", "aria-label": t("comment"), onclick: () => toggle() });
+  const shareBtn = h("button", { class: "act", "aria-label": t("share"), onclick: () => share() });
+  const viewsPill = h("span", { class: "act" });
+  let nComments = 0;
   const picker = h("div", { class: "picker", hidden: true }, REACTIONS.map(r => h("button", { type: "button", "aria-label": r, onclick: () => { picker.hidden = true; react(r); } }, r)));
   let hold, held = false;
   likeBtn.addEventListener("pointerdown", () => { held = false; hold = setTimeout(() => { held = true; picker.hidden = false; }, 420); });
@@ -64,12 +75,6 @@ export function card(id, data, onGone) {
     if (held) { held = false; return; }
     picker.hidden = true; react(p.likes?.[uid()] ? null : "❤️");
   });
-  const saveBtn = h("button", { class: "act", onclick: () => {
-    const on = !state.saved[id];
-    if (on) state.saved[id] = true; else delete state.saved[id];
-    set(R(`users/${uid()}/savedPosts/${id}`), on || null).catch(fail);
-    paint();
-  } });
   const share = async () => {
     const url = location.origin + location.pathname + "#/post/" + id;
     try {
@@ -87,28 +92,22 @@ export function card(id, data, onGone) {
       runTransaction(R(`posts/${id}/views`), n => (n || 0) + 1).catch(() => {});
     }
   }
+  const icon = d => { const i = h("i", { class: "ico " + d }); return i; };
   function paint() {
-    const likes = Object.entries(p.likes || {}), tally = {};
-    likes.forEach(([, v]) => { const e = asEmoji(v); tally[e] = (tally[e] || 0) + 1; });
-    const top = Object.keys(tally).sort((a, b) => tally[b] - tally[a]).slice(0, 3);
-    summary.replaceChildren(...(likes.length ? [h("span", { class: "emo" }, top.join("")), " " + likes.length] : []));
-    summary.onclick = () => toast(Object.entries(tally).map(([e, n]) => `${e} ${n}`).join("   "));
-    const mineR = p.likes?.[uid()];
+    const likes = Object.keys(p.likes || {}).length, mineR = p.likes?.[uid()];
+    commentBtn.replaceChildren(icon("chat"), h("span", {}, String(nComments)));
+    shareBtn.replaceChildren(icon("up"), h("span", {}, String(Number(p.shares) || 0)));
     likeBtn.className = "act like" + (mineR ? " on" : "");
-    likeBtn.replaceChildren(h("b", {}, mineR ? asEmoji(mineR) : "♡"), h("span", {}, t("like")));
-    counts.textContent = [nComments ? `${nComments} 💬` : "", p.shares ? `${p.shares} ↗` : ""].filter(Boolean).join("   ");
-    saveBtn.className = "act" + (state.saved[id] ? " on" : "");
-    saveBtn.replaceChildren(h("b", {}, state.saved[id] ? "★" : "☆"), h("span", {}, t(state.saved[id] ? "unsave" : "save")));
+    likeBtn.replaceChildren(mineR ? h("b", {}, asEmoji(mineR)) : icon("heart"), h("span", {}, String(likes)));
+    viewsPill.replaceChildren(icon("bars"), h("span", {}, String(Number(p.views) || 0)));
+    saveItem.textContent = (state.saved[id] ? "★ " : "☆ ") + t(state.saved[id] ? "unsave" : "save");
   }
   state.subs.push(onValue(R("comments/" + id), s => {
     nComments = 0; s.forEach(c => { nComments += 1 + Object.keys(c.val().replies || {}).length; }); paint();
   }));
 
   const el = h("article", { class: "card post", id: "p-" + id }, head, title, textOf(p) ? tr(textOf(p)) : null, media(p),
-    h("div", { class: "stats" }, summary, counts),
-    h("div", { class: "actions" }, picker, likeBtn,
-      h("button", { class: "act", onclick: toggle }, h("b", {}, "💬"), h("span", {}, t("comment"))),
-      h("button", { class: "act", onclick: share }, h("b", {}, "↗"), h("span", {}, t("share"))), saveBtn),
+    h("div", { class: "actions" }, picker, commentBtn, shareBtn, likeBtn, viewsPill),
     comments);
   paint();
   return { el, update: d => { p = d; paint(); }, open: () => comments.hidden && toggle() };
@@ -177,7 +176,7 @@ function commentBox(box, postId, owner) {
   }, fail));
 }
 
-/* A live list of posts. mode: {author} | {saved:true} | {one:id} | {} */
+/* A live list of posts. mode: {author, reels, onCount} | {saved:true} | {one:id} | {} */
 export function feed(mode = {}) {
   const wrap = h("div", { class: "feed" }), list = h("div", {}), cards = new Map();
   const empty = h("p", { class: "muted center", hidden: true }, t("noposts"));
@@ -188,6 +187,9 @@ export function feed(mode = {}) {
   function show(entries) {
     entries = entries.filter(([id, p]) => p && !state.hidden[id] && (textOf(p) || p.mediaUrl || p.videoUrl || p.mediaUrls));
     entries.sort((a, b) => (b[1].time || 0) - (a[1].time || 0));
+    mode.onCount?.(entries.length);
+    if (mode.reels) entries = entries.filter(([, p]) => p.isReel);
+    if (!mode.author && !mode.saved && !mode.one) entries = entries.filter(([, p]) => feedPrefs.allows(p));
     const keep = new Set(entries.map(e => e[0]));
     [...cards.keys()].filter(id => !keep.has(id)).forEach(gone);
     entries.forEach(([id, p], i) => {
@@ -219,54 +221,67 @@ export function feed(mode = {}) {
   return wrap;
 }
 
+/* The app's "Create post" screen */
 export function composer() {
-  let files = [], feeling = "";
-  const text = h("textarea", { rows: 2, placeholder: t("whats"), dir: "auto", maxlength: 5000 });
+  let photos = [], video = null, feeling = "", sending = false;
+  const me = state.me || {};
+  const text = h("textarea", { placeholder: t("whats"), dir: "auto", maxlength: 5000, oninput: () => ready() });
   const preview = h("div", { class: "previews" });
-  const where = h("input", { placeholder: "📍 " + t("location"), class: "where", maxlength: 80 });
-  const feelSel = h("select", { "aria-label": t("feeling"), onchange: e => feeling = e.target.value },
-    h("option", { value: "" }, "😊 " + t("feeling")), Object.entries(FEELINGS).map(([k, e]) => h("option", { value: k }, `${e} ${t(k)}`)));
-  const draw = () => preview.replaceChildren(...files.map((f, i) => h("span", { class: "thumb" },
-    f.type.startsWith("video") ? h("video", { src: URL.createObjectURL(f), muted: true }) : h("img", { src: URL.createObjectURL(f), alt: "" }),
-    h("button", { type: "button", onclick: () => { files.splice(i, 1); draw(); } }, "×"))));
-  const add = async () => {
-    const chosen = await pick("image/*,video/*", true);
-    const video = chosen.find(f => f.type.startsWith("video"));
-    files = video ? [video] : files.filter(f => !f.type.startsWith("video")).concat(chosen).slice(0, 10);
-    draw();
+  const where = h("input", { placeholder: t("location"), class: "where", maxlength: 80, hidden: true });
+  const btn = h("button", { class: "postbtn", disabled: true }, t("post"));
+  const files = () => video ? [video] : photos;
+  const ready = () => { btn.disabled = sending || (!text.value.trim() && !files().length); };
+  const draw = () => {
+    preview.replaceChildren(...files().map((f, i) => h("span", { class: "thumb" },
+      f === video ? h("video", { src: URL.createObjectURL(f), muted: true }) : h("img", { src: URL.createObjectURL(f), alt: "" }),
+      h("button", { type: "button", onclick: () => { if (f === video) video = null; else photos.splice(i, 1); draw(); } }, "×"))));
+    ready();
   };
-  const btn = h("button", { class: "btn" }, t("post"));
-  return h("form", { class: "card composer", onsubmit: async e => {
+  const tile = (ico, name, onclick) => h("button", { type: "button", class: "tile", onclick }, h("i", { class: "ico " + ico }), h("span", {}, name));
+  const feelSel = h("select", { class: "cover-select", "aria-label": t("feeling"), onchange: e => { feeling = e.target.value; chosen.textContent = feeling ? `${FEELINGS[feeling]} ${t(feeling)}` : ""; } },
+    h("option", { value: "" }, "—"), Object.entries(FEELINGS).map(([k, e]) => h("option", { value: k }, `${e} ${t(k)}`)));
+  const chosen = h("p", { class: "muted" });
+  return h("form", { class: "create", onsubmit: async e => {
     e.preventDefault();
     const body = text.value.trim();
-    if (!body && !files.length) return;
-    btn.disabled = true; btn.textContent = t("uploading");
+    if (sending || (!body && !files().length)) return;
+    sending = true; ready(); btn.textContent = t("uploading");
     try {
-      const me = await myself(), id = push(R("posts")).key, name = nameOf(me), photo = photoOf(me), isVideo = files[0]?.type.startsWith("video");
+      const me = await myself(), id = push(R("posts")).key, name = nameOf(me), photo = photoOf(me);
       const post = {
         title_en: body, title_fr: body, description_en: body, description_fr: body, post_text: body, category: "Post", time: Date.now(),
         uid: uid(), author_uid: uid(), authorUid: uid(), username: me.username || "", authorUsername: me.username || "",
         author_name: name, authorName: name, profileImage: photo, mediaUrl: "", mediaType: "none", mediaCount: 0,
         feeling, feelingEmoji: FEELINGS[feeling] || "", feelingText: feeling ? `${FEELINGS[feeling]} Feeling ${feeling}` : "", location: where.value.trim()
       };
-      if (isVideo) {
-        const info = await videoInfo(files[0]);
-        if (info.duration > 90.5 || files[0].size > 100 * 1048576) throw new Error("video-limit");
-        const url = (await upload(files[0], "video")).secure_url;
+      if (video) {
+        const info = await videoInfo(video);
+        if (info.duration > 90.5 || video.size > 100 * 1048576) throw new Error("video-limit");
+        const url = (await upload(video, "video")).secure_url;
         const thumb = url.replace("/video/upload/", "/video/upload/so_0,w_720,c_limit/").replace(/\.[a-z0-9]+$/i, ".jpg");
         Object.assign(post, { mediaType: "video", mediaUrl: url, videoUrl: url, thumbUrl: thumb, thumbnailUrl: thumb, duration: Math.round(info.duration),
           videoWidth: info.width, videoHeight: info.height, isReel: info.height > info.width, mediaCount: 1 });
-      } else if (files.length) {
+      } else if (photos.length) {
         const urls = [];
-        for (const f of files) urls.push((await upload(f, "image")).secure_url);
+        for (const f of photos) urls.push((await upload(f, "image")).secure_url);
         Object.assign(post, { mediaType: "image", mediaUrl: urls[0], mediaUrls: urls, mediaCount: urls.length });
       }
       await set(R("posts/" + id), post);
-      text.value = ""; where.value = ""; feelSel.value = ""; feeling = ""; files = []; draw();
       get(R("followers/" + uid())).then(s => Object.keys(s.val() || {}).forEach(f =>
         notify(f, { type: "new_post", postId: id, preview: body.slice(0, 80), message: `${name} shared a new post` }))).catch(() => {});
+      location.hash = "#/";
+      return;
     } catch (err) { if (err.message === "video-limit") toast(t("e_video")); else fail(err); }
-    btn.disabled = false; btn.textContent = t("post");
-  } }, h("div", { class: "row" }, h("a", { href: "#/u/" + uid() }, avatar(photoOf(state.me), nameOf(state.me))), text), preview,
-    h("div", { class: "row tools" }, h("button", { type: "button", class: "chip", onclick: add }, "🖼 " + t("photo")), feelSel, where, btn));
+    sending = false; btn.textContent = t("post"); ready();
+  } },
+    h("header", { class: "createbar" }, h("a", { href: "#/" }, t("cancel")), h("h1", {}, w("Create post")), btn),
+    h("div", { class: "author" }, h("span", { class: "ring2" }, avatar(photoOf(me), nameOf(me), 56)), h("div", {}, h("b", {}, nameOf(me)), h("span", { class: "everyone" }, w("Everyone")))),
+    h("div", { class: "writebox" }, text, preview), chosen, where,
+    h("h3", { class: "muted" }, w("Add to your post")),
+    h("div", { class: "tiles" },
+      tile("image", t("photo").split("/")[0], async () => { const got = await pick("image/*", true); if (got.length) { video = null; photos = photos.concat(got).slice(0, 10); draw(); } }),
+      tile("video", w("Video"), async () => { const got = await pick("video/*"); if (got[0]) { video = got[0]; photos = []; draw(); } }),
+      h("label", { class: "tile" }, h("i", { class: "ico smile" }), h("span", {}, t("feeling")), feelSel),
+      tile("pin", t("location"), () => { where.hidden = !where.hidden; if (!where.hidden) where.focus(); })),
+    h("p", { class: "muted center" }, w("Share a note, photo or video with the house.")));
 }

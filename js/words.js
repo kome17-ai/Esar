@@ -1,0 +1,24 @@
+/* Words for the screens that copy the app. English and French are written here; the other
+   languages go through the same translator as posts. */
+import { lang } from "./i18n.js";
+import { label } from "./translate.js";
+
+const FR = {
+  "House": "Maison", "Search the house": "Rechercher dans la maison", "Latest from the house": "Dernières nouvelles de la maison", "Photo / Video": "Photo / Vidéo",
+  "Create post": "Créer une publication", "Everyone": "Tout le monde", "Add to your post": "Ajouter à votre publication", "Video": "Vidéo",
+  "Share a note, photo or video with the house.": "Partagez une note, une photo ou une vidéo avec la maison.", "Notifications": "Notifications", "No notifications yet": "Aucune notification",
+  "Edit profile": "Modifier le profil", "Joined": "Inscrit en", "Reels": "Reels", "Account": "Compte", "Security": "Sécurité", "Privacy": "Confidentialité", "Preferences": "Préférences",
+  "Help & information": "Aide et informations", "Your account": "Votre compte", "Password and security": "Mot de passe et sécurité", "Blocked accounts": "Comptes bloqués",
+  "Feed preferences": "Préférences du fil", "Appearance": "Apparence", "Help and support": "Aide et assistance", "About Esar": "À propos d'Esar", "Username": "Nom d'utilisateur",
+  "Account type": "Type de compte", "Standard account": "Compte standard", "Email verification": "Vérification de l'e-mail", "Email verified": "E-mail vérifié", "Not verified": "Non vérifié",
+  "Change password": "Changer le mot de passe", "Account ID": "Identifiant du compte", "Videos": "Vidéos", "Text posts": "Publications texte", "Images": "Images",
+  "Following only": "Abonnements seulement", "For you": "Pour vous", "System default": "Réglage du système", "Version": "Version",
+  "Set this in the Esar app for now.": "Pour l'instant, réglez ceci dans l'application Esar.",
+  "ESAR is a social space to share moments, connect with friends, and discover what's happening.": "ESAR est un espace social pour partager des moments, rester proche de ses amis et découvrir ce qui se passe.",
+  "Connect. Discover. Share.": "Connecter. Découvrir. Partager."
+};
+
+/* a piece of text to put on the page */
+export const w = en => lang() === "en" ? en : lang() === "fr" ? FR[en] || en : label(en);
+/* a plain string, for placeholders */
+export const s = en => lang() === "fr" ? FR[en] || en : en;

@@ -66,3 +66,10 @@ export function tr(text, cls = "txt") {
   });
   return box;
 }
+
+/* A short interface label: translated like posts, but without the "See original" button. */
+export function label(text) {
+  const el = h("span", {}, text);
+  request(text, out => { el.textContent = out; });
+  return el;
+}

@@ -9,6 +9,7 @@ import { feed, composer } from "./posts.js";
 import { messagesView, markDelivered } from "./chat.js";
 import { watchCalls } from "./calls.js";
 import { insights } from "./insights.js";
+import { videos } from "./videos.js";
 import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
 
 document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }));
@@ -235,6 +236,7 @@ function notifications() {
 const titled = (title, content) => [h("header", { class: "subbar" }, back(), h("h1", {}, title)), h("main", {}, content)];
 const nav = page => h("nav", { class: "dock" },
   h("a", { href: "#/", class: page === "home" ? "on" : "" }, ico("house"), h("span", {}, w("House"))),
+  h("a", { href: "#/videos", class: page === "videos" ? "on" : "" }, ico("video"), h("span", {}, "EsarVid")),
   h("a", { href: "#/messages", class: page === "messages" ? "on" : "", "data-tab": "messages" }, ico("mail"), h("span", {}, t("message")), h("i", { class: "badge", hidden: !unread }, String(unread))));
 
 export function render() {
@@ -251,14 +253,15 @@ export function render() {
   else if (a === "create") view = [h("main", { class: "creating" }, composer())];
   else if (a === "messages") { page = "messages"; view = b ? [h("main", { class: "messages" }, messagesView(b))] : titled(t("messages"), messagesView(b)); }
   else if (a === "saved") view = titled(t("saved"), feed({ saved: true }));
+  else if (a === "videos") { page = "videos"; view = [h("main", { class: "watching" }, videos())]; }
   else if (a === "insights") view = titled(w("Insights"), insights());
   else if (a === "notifications") view = titled(w("Notifications"), notifications());
   else if (a === "settings") view = PAGES[b] ? titled(w(PAGES[b][0]), PAGES[b][1]()) : titled(t("settings"), settings());
   else if (a === "post" && b) view = titled(t("post"), feed({ one: b }));
   else if (a === "policy") view = titled(t("privacy"), policy());
   else { page = "home"; view = home(); }
-  const chatting = a === "messages" && b, writing = a === "create";
-  root.replaceChildren(...view, ...(chatting || writing ? [] : [footer(), nav(page)]));
+  const chatting = a === "messages" && b, writing = a === "create" || a === "videos";
+  root.replaceChildren(...view, ...(chatting || writing ? [] : [footer(), nav(page)]), ...(a === "videos" ? [nav(page)] : []));
 }
 
 export async function enter() {

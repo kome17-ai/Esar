@@ -4,6 +4,12 @@ import { lang } from "./i18n.js";
 import { label } from "./translate.js";
 
 const FR = {
+  "Save": "Enregistrer",
+  "Loading…": "Chargement…",
+  "No videos yet": "Pas encore de vidéos",
+  "No videos from people you follow yet": "Pas encore de vidéos de vos abonnements",
+  "Search videos": "Rechercher des vidéos",
+  "Videos could not load": "Impossible de charger les vidéos",
   "Today": "Aujourd'hui",
   "Yesterday": "Hier",
   "Sending": "Envoi",

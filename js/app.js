@@ -11,6 +11,7 @@ import { watchCalls } from "./calls.js";
 import { insights } from "./insights.js";
 import { videos } from "./videos.js";
 import { liveList, liveRoom } from "./live.js";
+import { pushStart, pushStop } from "./webpush.js";
 import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
 
 document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }));
@@ -45,7 +46,7 @@ export const footer = () => h("footer", {},
 const policy = () => h("div", { class: "card pad" }, h("h2", {}, t("privacy")), h("p", {}, t("policy")), h("p", {}, t("terms")));
 const ico = name => h("i", { class: "ico " + name });
 const back = fallback => h("button", { type: "button", class: "goback", "aria-label": "back", onclick: () => history.length > 1 ? history.back() : location.hash = fallback || "#/" }, "←");
-const logout = () => signOut(auth).then(() => location.hash = "");
+const logout = () => pushStop().then(() => signOut(auth)).then(() => location.hash = "");
 
 /* ---------- home header ---------- */
 function search() {
@@ -291,6 +292,7 @@ export async function enter() {
       if (b) { b.hidden = !unread; b.textContent = unread; }
     }));
   render();
+  pushStart();
 }
 
 theme();

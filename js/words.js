@@ -4,6 +4,9 @@ import { lang } from "./i18n.js";
 import { label } from "./translate.js";
 
 const FR = {
+  "Get notified about messages and posts": "Recevez les notifications des messages et publications",
+  "Later": "Plus tard",
+  "Turn on": "Activer",
   "Go live": "Passer en direct",
   "Start live": "Lancer le direct",
   "No one live yet": "Personne en direct",

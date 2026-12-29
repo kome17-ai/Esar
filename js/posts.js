@@ -12,7 +12,7 @@ const asEmoji = v => REACTIONS.includes(v) ? v : "❤️";   /* the app stores t
 const textOf = p => p.post_text || p.description_en || p.title_en || p.description || p.text || "";
 const authorOf = p => p.author_uid || p.authorUid || p.uid || p.userId || "";
 
-function media(p) {
+export function media(p) {
   if (p.mediaType === "video" || p.videoUrl) {
     const src = safe(p.videoUrl || p.mediaUrl);
     return src && h("video", { class: "vid", src, poster: safe(p.thumbUrl || p.thumbnailUrl), controls: true, preload: "none", playsinline: true });
@@ -139,7 +139,7 @@ function composeComment(path, onSent, placeholder) {
   } }, avatar(photoOf(state.me), nameOf(state.me), 32), input, clip, send);
 }
 
-function commentBox(box, postId, owner) {
+export function commentBox(box, postId, owner) {
   const list = h("div", {}), base = "comments/" + postId;
   const open = {};
   box.append(composeComment(base, text => notify(owner, { type: "comment", postId, preview: text.slice(0, 80), message: `${nameOf(state.me)} commented on your post` }), t("write_c")), list);
@@ -189,10 +189,10 @@ export function feed(mode = {}) {
   const empty = h("p", { class: "muted center", hidden: true }, t("noposts"));
   const more = h("button", { class: "btn ghost wide", hidden: true }, t("more"));
   wrap.append(list, empty, more);
-  let size = mode.following || mode.nearby || mode.liked ? 120 : 15, off;
+  let size = mode.search ? 300 : mode.following || mode.nearby || mode.liked ? 120 : 15, off;
   wrap.stop = () => off?.();
   const nothing = mode.nearby ? (state.me?.location ? "No posts from your area yet" : "Add your location on your profile to see posts near you")
-    : mode.following ? "No posts from people you follow yet" : null;
+    : mode.following ? "No posts from people you follow yet" : mode.search ? "No posts found" : null;
   if (nothing) empty.replaceChildren(w(nothing));
   const gone = id => { cards.get(id)?.el.remove(); cards.delete(id); };
   function show(entries) {
@@ -200,11 +200,12 @@ export function feed(mode = {}) {
     entries.sort((a, b) => (b[1].time || 0) - (a[1].time || 0));
     mode.onCount?.(entries.length);
     if (mode.reels) entries = entries.filter(([, p]) => p.isReel);
+    if (mode.search) entries = entries.filter(([, p]) => [p.authorName, p.author_name, p.username, textOf(p), p.title_en].join(" ").toLowerCase().includes(mode.search));
     if (mode.media) entries = entries.filter(([, p]) => p.mediaUrl || p.videoUrl || p.mediaUrls);
     if (mode.liked) entries = entries.filter(([, p]) => p.likes?.[mode.liked]);
     if (mode.following) entries = entries.filter(([, p]) => feedPrefs.follows(p.author_uid || p.authorUid || p.uid));
     if (mode.nearby) entries = entries.filter(([, p]) => near(p.location, state.me?.location));
-    if (!mode.author && !mode.saved && !mode.one && !mode.liked) entries = entries.filter(([, p]) => feedPrefs.allows(p));
+    if (!mode.author && !mode.saved && !mode.one && !mode.liked && !mode.search) entries = entries.filter(([, p]) => feedPrefs.allows(p));
     const keep = new Set(entries.map(e => e[0]));
     [...cards.keys()].filter(id => !keep.has(id)).forEach(gone);
     entries.forEach(([id, p], i) => {

@@ -10,6 +10,7 @@ import { messagesView, markDelivered } from "./chat.js";
 import { watchCalls } from "./calls.js";
 import { presenceStart } from "./presence.js";
 import { market } from "./market.js";
+import { followList, searchPage, groupsPage, newGroup, groupPage, storiesRow } from "./social.js";
 import { insights } from "./insights.js";
 import { videos } from "./videos.js";
 import { liveList, liveRoom } from "./live.js";
@@ -49,14 +50,15 @@ const logout = () => leave().then(pushStop).then(() => signOut(auth)).then(() =>
 function search() {
   const results = h("div", { class: "results", hidden: true });
   let names;
-  const input = h("input", { type: "search", placeholder: s("Search the house"), oninput: async () => {
+  const input = h("input", { type: "search", placeholder: s("Search people, posts, groups"), enterkeyhint: "search", onkeydown: e => { if (e.key === "Enter" && input.value.trim()) location.hash = "#/search/" + encodeURIComponent(input.value.trim()); }, oninput: async () => {
     const q = input.value.toLowerCase().replace(/[^a-z0-9]/g, "");
     if (q.length < 2) return results.hidden = true;
     names ||= get(R("usernames")).then(x => x.val() || {}).catch(() => ({}));
     const hits = Object.entries(await names).filter(([n]) => n.includes(q)).slice(0, 8);
     const people = await Promise.all(hits.map(async ([, v]) => { const id = typeof v === "string" ? v : v.uid; return [id, await user(id)]; }));
     results.replaceChildren(...people.map(([id, u]) => h("a", { href: "#/u/" + id }, avatar(photoOf(u), nameOf(u), 32), nameOf(u))));
-    results.hidden = !people.length;
+    results.append(h("a", { href: "#/search/" + encodeURIComponent(input.value.trim()) }, ico("glass"), w("See all results")));
+    results.hidden = false;
   } });
   return h("div", { class: "search" }, ico("glass"), input, results);
 }
@@ -86,9 +88,9 @@ function home() {
   const holder = h("div", {}), trend = trending();
   let current;
   const tabs = h("div", { class: "htabs" }, [["all", "For You"], ["following", "Following"], ["nearby", "Nearby"]].map(([key, name]) =>
-    h("button", { type: "button", "data-key": key, class: key === homeTab ? "on" : "", onclick: () => { homeTab = key; fill(); } }, w(name))));
+    h("button", { type: "button", "data-key": key, class: key === homeTab ? "on" : "", onclick: () => { homeTab = key; fill(); } }, w(name))), h("a", { href: "#/groups" }, w("Groups")));
   function fill() {
-    [...tabs.children].forEach(b => b.classList.toggle("on", b.dataset.key === homeTab));
+    [...tabs.querySelectorAll("button")].forEach(b => b.classList.toggle("on", b.dataset.key === homeTab));
     current?.stop();
     current = feed(homeTab === "all" ? {} : { [homeTab]: true });
     holder.replaceChildren(current);
@@ -103,6 +105,7 @@ function home() {
         h("a", { class: "me", href: "#/u/" + uid(), "aria-label": t("profile") }, avatar(photoOf(me), nameOf(me), 46))),
       search()),
     h("main", { class: "homemain" },
+      storiesRow(),
       h("div", { class: "card quick" },
         h("div", { class: "qtop" }, avatar(photoOf(me), nameOf(me), 44), h("a", { class: "say", href: "#/create" }, w("What's happening in the house?")),
           h("a", { class: "pv", href: "#/create" }, ico("image"), w("Photo / Video"))),
@@ -190,7 +193,7 @@ function profile(id) {
           u.location && h("p", { class: "info" }, ico("pin"), u.location),
           u.joined && h("p", { class: "info" }, ico("calendar"), w("Joined"), " " + u.joined),
           mine && h("a", { class: "insbtn", href: "#/insights" }, ico("bars"), w("Insights"))]),
-      h("div", { class: "pcounts" }, stat(h("b", {}, String(Object.keys(following).length)), t("following")), stat(h("b", {}, String(Object.keys(followers).length)), t("followers"))),
+      h("div", { class: "pcounts" }, h("a", { href: `#/u/${id}/following` }, h("b", {}, String(Object.keys(following).length)), h("span", {}, t("following"))), h("a", { href: `#/u/${id}/followers` }, h("b", {}, String(Object.keys(followers).length)), h("span", {}, t("followers")))),
       followedBy(),
       h("div", { class: "ptabs" }, tabBtn("posts", t("posts")), tabBtn("reels", w("Reels")), tabBtn("media", w("Media")), tabBtn("likes", w("Likes"))));
   }
@@ -294,7 +297,12 @@ export function render() {
   if (needsVerify()) { root.replaceChildren(...verifyView()); return; }
   if (!state.me) return;
   let page = "other", view;
-  if (a === "u" && b) { if (b === uid()) page = "profile"; view = profile(b); }
+  if (a === "u" && b && (c === "followers" || c === "following")) view = titled(w(c === "followers" ? "Followers" : "Following"), followList(b, c));
+  else if (a === "search") view = titled(w("Search"), searchPage(b));
+  else if (a === "groups") view = titled(w("Groups"), groupsPage());
+  else if (a === "newgroup") view = titled(w("Create a group"), newGroup());
+  else if (a === "g" && b) view = titled(w("Group"), groupPage(b));
+  else if (a === "u" && b) { if (b === uid()) page = "profile"; view = profile(b); }
   else if (a === "create") view = [h("main", { class: "creating" }, composer())];
   else if (a === "messages") { page = "messages"; view = b ? [h("main", { class: "messages" }, messagesView(b))] : titled(t("messages"), messagesView(b)); }
   else if (a === "saved") view = titled(t("saved"), feed({ saved: true }));

@@ -129,6 +129,11 @@ function forwardSheet(m) {
   }).catch(fail);
 }
 
+const groupLink = text => {
+  const found = String(text || "").match(/#\/g\/([-\w]+)/);
+  return found && h("a", { class: "glink", href: "#/g/" + found[1] }, w("Open group"));
+};
+
 export function messagesView(other) {
   const list = h("div", { class: "chatlist" }), pane = h("div", { class: "thread" });
   const active = h("div", { class: "activenow", hidden: true }), strip = h("div", {});
@@ -258,7 +263,7 @@ function thread(pane, other) {
       if (!players.has(m.key + url)) players.set(m.key + url, player(url, m.duration, m.key, face(m.senderId)));
       body = players.get(m.key + url);
     }
-    else body = translate && !mine ? tr(m.text || "") : h("span", { class: "txt", dir: "auto" }, m.text || "⚠");
+    else body = translate && !mine ? tr(m.text || "") : h("span", { class: "txt", dir: "auto" }, m.text || "⚠", groupLink(m.text));
     const quote = m.replyTo?.text && h("button", { type: "button", class: "quote", onclick: () => jump(m.replyTo.id) },
       h("b", {}, who(m.replyTo.senderId)), h("span", {}, str(rows.some(x => x.key === m.replyTo.id && x.deleted) ? "This message was deleted" : plain(m.replyTo.text))));
     const meta = h("span", { class: "meta" }, clockTime(m.time), mine && !m.deleted ? ticks(m, answered) : null);

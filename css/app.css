@@ -337,3 +337,43 @@ main.watching{padding:0;margin:0;max-width:none}
 
 .pushask{position:fixed;z-index:35;left:12px;right:12px;bottom:calc(94px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;display:flex;align-items:center;gap:8px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 8px 24px #0003}
 .pushask span{flex:1;font-weight:700;font-size:13px}.pushask button{padding:9px 12px;border-radius:14px;font-weight:800;white-space:nowrap}.pushask .yes{background:var(--blue);color:#fff}
+
+/* ---- no footer: keep the last item above the dock ---- */
+#app>main:has(~.dock){padding-bottom:110px}
+#app>main.watching:has(~.dock),#app>main.messages:has(~.dock){padding-bottom:0}
+
+/* ---- chat: active status and privacy line ---- */
+.thread header .presence{display:block;font-size:12px;font-weight:500;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.thread header .presence.live{color:#1f9d55;font-weight:700}
+.private{align-self:center;display:flex;gap:6px;align-items:flex-start;max-width:88%;text-align:center;font-size:12px;line-height:1.4;border-radius:10px;padding:8px 12px;margin:4px 0 6px;background:#fff3c4;color:#5c4a00}
+[data-theme=dark] .private{background:#26272b;color:#f2d675}
+.private .ico{flex:none;width:13px;height:13px;margin-top:2px}
+.ico.lock{--i:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>')}
+.ico.shrink{--i:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 10l7-7M14 4v6h6M10 14l-7 7M4 14h6v6"/></svg>')}
+.ico.screen{--i:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 16V9M9 11l3-3 3 3"/></svg>')}
+
+/* ---- call screens ---- */
+.callscreen{background:#0b141a}
+.chead{width:100%;padding:calc(18px + env(safe-area-inset-top)) 72px 0}
+.chead h2{font-size:21px;margin:0 0 2px}.chead p{font-size:14px;opacity:.7}.chead small{display:block;margin-top:2px;font-size:12px;opacity:.5}
+.cmin{position:absolute;left:14px;top:calc(14px + env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;background:#1f282d;color:#fff;display:grid;place-items:center}
+.cmin .ico{width:24px;height:24px}
+.callscreen .callbar{display:grid;grid-template-columns:repeat(3,1fr);gap:18px 6px;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:460px;margin:0 auto;padding:22px 10px 14px;border-radius:40px;background:#131a1e;border:1px solid #ffffff14}
+.callbar .named{min-width:0;gap:7px;font-size:13px}
+.callbar .cbtn{width:64px;height:64px;background:#222b30}
+.callbar .cbtn.off{background:#fff;color:#0b141a}.callbar .cbtn:disabled{opacity:.35}
+.callbar .cbtn.red{background:#ea0038}.callbar .cbtn.green{background:#1f9d55}
+.callbar .named:first-child:nth-last-child(2),.callbar .named:first-child:nth-last-child(2)+.named{grid-row:1}
+.callbar .named:first-child:nth-last-child(2){grid-column:1}.callbar .named:first-child:nth-last-child(2)+.named{grid-column:3}
+.callscreen.seeing .callbar{display:flex;justify-content:center;gap:10px;padding:12px 8px;left:8px;right:8px}
+.callscreen.seeing .callbar small,.callscreen.seeing .callbar .share{display:none}
+.callscreen.seeing .callbar .cbtn{width:54px;height:54px}
+.callscreen .local{top:auto;bottom:calc(110px + env(safe-area-inset-bottom));right:12px}
+.callscreen:not(.seeing) .local{bottom:calc(270px + env(safe-area-inset-bottom));width:92px}
+.local video.back{transform:none}
+.callscreen.mini{inset:8px 8px auto 8px;height:58px;border-radius:30px;justify-content:center;cursor:pointer;background:#0f7a4d;box-shadow:0 6px 18px #0006;overflow:hidden}
+.callscreen.mini>:not(.chead){display:none}
+.callscreen.mini .chead{padding:0 16px}.callscreen.mini .chead h2{font-size:15px}.callscreen.mini .chead small,.callscreen.mini .cmin{display:none}
+
+/* ---- deleted messages ---- */
+.thread .msg .bubble.gone em{color:var(--muted);font-size:14px}

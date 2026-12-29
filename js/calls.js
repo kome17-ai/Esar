@@ -51,18 +51,65 @@ function ring() {
 }
 
 function screen(c) {
+  Object.assign(c, { muted: false, camOn: c.video, front: true, sharing: false, live: false, out: 0, videos: [] });
   c.remote = h("div", { class: "remote" });
   c.local = h("div", { class: "local" });
   c.status = h("p", {});
   c.bar = h("div", { class: "callbar" });
   c.title = h("h2", {}, c.name);
-  c.face = h("div", { class: "face" }, avatar(c.photo, c.name, 140));
-  c.head = h("div", { class: "chead" }, h("small", {}, "Esar · ", w(c.video ? "Video call" : "Voice call")), c.title, c.status);
-  c.el = h("div", { class: "callscreen" }, c.remote, c.head, c.face, c.local, c.bar);
+  c.face = h("div", { class: "face" }, avatar(c.photo, c.name, 190));
+  const small = h("button", { type: "button", class: "cmin", "aria-label": s("Minimise"), onclick: e => { e.stopPropagation(); c.el.classList.add("mini"); } }, ic("shrink"));
+  c.head = h("div", { class: "chead" }, small, c.title, c.status, h("small", {}, "Esar · ", w(c.video ? "Video call" : "Voice call")));
+  c.el = h("div", { class: "callscreen", onclick: () => c.el.classList.remove("mini") }, c.remote, c.head, c.face, c.local, c.bar);
   document.body.append(c.el);
 }
 const round = (label, icon, fn, cls = "") => h("button", { type: "button", class: "cbtn " + cls, "aria-label": label, onclick: fn }, ic(icon));
-const named = (text, button) => h("span", { class: "named" }, button, h("small", {}, w(text)));
+const named = (text, button, cls = "") => h("span", { class: "named " + cls }, button, h("small", {}, w(text)));
+
+const camera = c => c.room?.localParticipant.getTrackPublication(window.LivekitClient.Track.Source.Camera)?.videoTrack;
+function showSelf(c) {
+  const t = c.camOn && camera(c);
+  c.local.hidden = !t;
+  if (!t) return;
+  const el = t.attach(); el.muted = true; el.playsInline = true; el.classList.toggle("back", !c.front);
+  c.local.replaceChildren(el);
+}
+
+/* the newest picture from the other side fills the screen */
+function showRemote(c) {
+  const track = c.videos.filter(t => !t.isMuted).at(-1);
+  c.el.classList.toggle("seeing", !!track);
+  if (!track) return c.remote.replaceChildren();
+  const el = track.attach(); el.playsInline = true;
+  c.remote.replaceChildren(el);
+}
+
+/* a phone browser usually picks the speaker itself; a computer lets the page choose */
+async function speaker(c) {
+  const outs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audiooutput");
+  if (outs.length < 2 || !c.room?.switchActiveDevice || !("setSinkId" in HTMLMediaElement.prototype)) return toast(s("Your browser chooses the speaker on this phone"));
+  c.out = (c.out + 1) % outs.length;
+  await c.room.switchActiveDevice("audiooutput", outs[c.out].deviceId);
+  toast(outs[c.out].label || s("Speaker"));
+}
+
+/* Speaker, Video, Mute, Flip, Share, End: drawn from the call's state */
+function controls(c) {
+  if (c.done) return;
+  const me = () => c.room.localParticipant;
+  const button = (text, label, icon, fn, on, ready = true, cls = "") => {
+    const b = round(label, icon, () => Promise.resolve(fn()).catch(e => { console.error(e); toast(s("That is not available on this device")); }).then(() => controls(c)), on ? "off" : "");
+    b.disabled = !ready;
+    return named(text, b, cls);
+  };
+  c.bar.replaceChildren(
+    button("Speaker", "speaker", "volume", () => speaker(c), false, c.live),
+    button("Video", "camera", c.camOn ? "video" : "videooff", async () => { const on = !c.camOn; await me().setCameraEnabled(on); c.camOn = on; showSelf(c); }, c.video ? !c.camOn : c.camOn, c.live),
+    button("Mute", "mute", c.muted ? "mute" : "micro", async () => { c.muted = !c.muted; await c.room?.localParticipant.setMicrophoneEnabled(!c.muted); }, c.muted),
+    button("Flip", "switch camera", "flip", async () => { c.front = !c.front; await camera(c)?.restartTrack({ facingMode: c.front ? "user" : "environment" }); showSelf(c); }, false, c.live && c.camOn),
+    button("Share", "share screen", "screen", async () => { const on = !c.sharing; await me().setScreenShareEnabled(on); c.sharing = on; }, c.sharing, c.live, "share"),
+    named("End", round("end call", "hang", () => hangUp(c, c.caller && !c.room ? "cancelled" : "ended"), "red")));
+}
 
 function finish(c, message) {
   if (c.done) return;
@@ -101,33 +148,25 @@ async function join(c, token) {
     tick(); c.clock = setInterval(tick, 1000);
   };
   room.on(LK.RoomEvent.TrackSubscribed, track => {
-    const el = track.attach();
-    if (track.kind === "video") { el.playsInline = true; c.remote.replaceChildren(el); c.el.classList.add("seeing"); }
-    else c.el.append(el);
+    if (track.kind === "video") { c.videos.push(track); showRemote(c); }
+    else c.el.append(track.attach());
   });
-  room.on(LK.RoomEvent.TrackUnsubscribed, track => { track.detach().forEach(el => el.remove()); if (track.kind === "video") c.el.classList.remove("seeing"); });
+  room.on(LK.RoomEvent.TrackUnsubscribed, track => { track.detach().forEach(el => el.remove()); c.videos = c.videos.filter(t => t !== track); showRemote(c); });
+  room.on(LK.RoomEvent.TrackMuted, () => showRemote(c));
+  room.on(LK.RoomEvent.TrackUnmuted, () => showRemote(c));
   room.on(LK.RoomEvent.ParticipantConnected, answered);
   room.on(LK.RoomEvent.ParticipantDisconnected, () => hangUp(c, "ended"));
   room.on(LK.RoomEvent.Disconnected, () => finish(c, "Call ended"));
   c.status.textContent = s("Connecting…");
   await room.connect(LIVEKIT_URL, token);
   if (c.done) return room.disconnect();
-  await room.localParticipant.setMicrophoneEnabled(true);
-  if (c.video) await room.localParticipant.setCameraEnabled(true);
+  await room.localParticipant.setMicrophoneEnabled(!c.muted);
+  if (c.camOn) await room.localParticipant.setCameraEnabled(true);
   if (c.done) return room.disconnect();
   room.startAudio().catch(() => {});
-  const camera = () => room.localParticipant.getTrackPublication(LK.Track.Source.Camera)?.videoTrack;
-  const showSelf = () => { const t = camera(); if (t) { const el = t.attach(); el.muted = true; el.playsInline = true; c.local.replaceChildren(el); } };
-  let muted = false, camOff = false, front = true;
-  const mic = round("mute", "micro", async () => { muted = !muted; mic.classList.toggle("off", muted); mic.replaceChildren(ic(muted ? "mute" : "micro")); await room.localParticipant.setMicrophoneEnabled(!muted).catch(() => {}); });
-  const buttons = [mic];
-  if (c.video) {
-    showSelf();
-    const cam = round("camera", "video", async () => { camOff = !camOff; cam.classList.toggle("off", camOff); cam.replaceChildren(ic(camOff ? "videooff" : "video")); c.local.hidden = camOff; await room.localParticipant.setCameraEnabled(!camOff).catch(() => {}); if (!camOff) showSelf(); });
-    const flip = round("switch camera", "flip", async () => { front = !front; await camera()?.restartTrack({ facingMode: front ? "user" : "environment" }).catch(() => {}); showSelf(); });
-    buttons.push(cam, flip);
-  }
-  c.bar.replaceChildren(...buttons, round("end call", "hang", () => hangUp(c, "ended"), "red"));
+  c.live = true;
+  showSelf(c);
+  controls(c);
   c.status.textContent = s("Waiting for the other person…");
   if (room.remoteParticipants.size) answered();
   else c.timer = setTimeout(() => hangUp(c, "ended"), 40000);
@@ -144,7 +183,7 @@ export async function startCall(other, video) {
   const c = call = { id: node.key, other, video, caller: true, name: nameOf(u), photo: photoOf(u) };
   screen(c);
   c.status.textContent = s("Calling…");
-  c.bar.replaceChildren(round("end call", "hang", () => hangUp(c, "cancelled"), "red"));
+  controls(c);
   let token;
   try {
     await set(node, { callId: c.id, callerId: uid(), callerName: nameOf(state.me), callerPhoto: photoOf(me),
@@ -171,7 +210,7 @@ export async function startCall(other, video) {
 function incoming(id, d) {
   const c = call = { id, other: d.callerId, video: d.type === "video", caller: false, name: d.callerName || "Esar", photo: d.callerPhoto || "" };
   screen(c);
-  user(d.callerId).then(u => { c.name = nameOf(u); c.title.textContent = c.name; c.face.replaceChildren(avatar(photoOf(u), c.name, 140)); });
+  user(d.callerId).then(u => { c.name = nameOf(u); c.title.textContent = c.name; c.face.replaceChildren(avatar(photoOf(u), c.name, 190)); });
   c.status.replaceChildren(w(c.video ? "Incoming video call" : "Incoming voice call"));
   c.quiet = ring();
   let answering = false;
@@ -186,7 +225,7 @@ function incoming(id, d) {
     if (c.done) return;
     try {
       await update(R("calls/" + id), { status: "accepted", acceptedAt: Date.now() });
-      c.bar.replaceChildren(round("end call", "hang", () => hangUp(c, "ended"), "red"));
+      controls(c);
       await join(c, token);
     } catch (e) { failed(c, e); }
   };

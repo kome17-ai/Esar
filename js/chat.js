@@ -140,7 +140,7 @@ export function messagesView(other) {
       const name = h("b", {}, "…"), pic = h("span", {}, avatar("", "E", 46));
       user(c.otherUser).then(u => { name.textContent = nameOf(u); pic.replaceChildren(avatar(photoOf(u), nameOf(u), 46)); });
       return h("a", { class: "chatrow" + (c.otherUser === other ? " on" : ""), href: "#/messages/" + c.otherUser }, pic,
-        h("span", { class: "grow" }, name, h("small", { class: "muted last" }, kindIcon[c.lastMessage] ? [ic(kindIcon[c.lastMessage]), str(c.lastMessage)] : c.lastMessage || "")),
+        h("span", { class: "grow" }, name, h("small", { class: "muted last" }, kindIcon[c.lastMessage] ? [ic(kindIcon[c.lastMessage]), str(c.lastMessage)] : c.lastMessage === "This message was deleted" ? str(c.lastMessage) : c.lastMessage || "")),
         h("small", { class: "muted" }, ago(c.time), c.unreadCount > 0 && c.otherUser !== other ? h("i", { class: "badge" }, String(c.unreadCount)) : null));
     }) : [h("p", { class: "muted center" }, t("nochats"))]));
   }, fail));
@@ -151,6 +151,7 @@ export function messagesView(other) {
 function thread(pane, other) {
   const id = chatId(uid(), other), base = "messages/" + id;
   const name = h("a", { class: "who", href: "#/u/" + other }), pic = h("span", {});
+  const state_ = h("small", { class: "presence" });
   user(other).then(u => { name.textContent = nameOf(u); pic.replaceChildren(avatar(photoOf(u), nameOf(u))); });
   let translate = false, rows = [], replying = null, otherName = "";
   user(other).then(u => { otherName = nameOf(u); if (rows.length) draw(false); });
@@ -168,10 +169,26 @@ function thread(pane, other) {
     replyBar.hidden = false;
     input.focus();
   };
+  const removeForMe = m => update(R(`${base}/${m.key}/deletedFor`), { [uid()]: true }).catch(fail);
+  /* the text stays so that older app versions also show that it was deleted */
+  async function removeForAll(m) {
+    const gone = "This message was deleted", last = rows.at(-1)?.key === m.key;
+    await update(R(`${base}/${m.key}`), { deleted: true, type: "text", text: gone, mediaUrl: null, duration: null, replyTo: null, forwarded: null });
+    if (last) await Promise.all([uid(), other].map(owner => update(R(`chats/${owner}/${id}`), { lastMessage: gone })));
+  }
+  const askDelete = m => {
+    const item = (label, fn) => h("button", { type: "button", onclick: () => { close(); fn(); } }, label);
+    const close = sheet(h("h3", {}, w("Delete message?")),
+      m.senderId === uid() && !m.deleted && m.uploadStatus !== "uploading" ? item([ic("trash"), w("Delete for everyone")], () => removeForAll(m).catch(fail)) : null,
+      item([ic("trash"), w("Delete for me")], () => removeForMe(m)),
+      item([ic("close"), w("Cancel")], () => {}));
+  };
   const actions = m => {
+    if (m.deleted) return askDelete(m);
     const item = (label, fn) => h("button", { type: "button", onclick: () => { close(); fn(); } }, label);
     const close = sheet(item([ic("reply"), w("Reply")], () => reply(m)), item([ic("forward"), w("Forward")], () => forwardSheet(m)),
-      m.text && m.type !== "video" ? item([ic("copy"), w("Copy")], () => navigator.clipboard.writeText(m.text).then(() => toast(t("copied"))).catch(fail)) : null);
+      m.text && m.type !== "video" ? item([ic("copy"), w("Copy")], () => navigator.clipboard.writeText(m.text).then(() => toast(t("copied"))).catch(fail)) : null,
+      item([ic("trash"), w("Delete")], () => askDelete(m)));
   };
   /* swipe a message sideways to reply; hold it for more */
   const gestures = (el, m) => {
@@ -191,7 +208,7 @@ function thread(pane, other) {
       el.style.transform = `translateX(${dx}px)`;
       el.classList.toggle("armed", Math.abs(dx) >= 56);
     });
-    el.addEventListener("pointerup", () => { const go = Math.abs(dx) >= 56; reset(); if (go) reply(m); });
+    el.addEventListener("pointerup", () => { const go = Math.abs(dx) >= 56; reset(); if (go && !m.deleted) reply(m); });
     el.addEventListener("pointercancel", reset);
     el.addEventListener("contextmenu", e => { e.preventDefault(); reset(); actions(m); });
   };
@@ -211,7 +228,8 @@ function thread(pane, other) {
   const bubble = (m, answered) => {
     const mine = m.senderId === uid(), url = safe(m.mediaUrl);
     let body, kind = "text";
-    if (m.uploadStatus === "uploading") body = h("em", {}, t("uploading"));
+    if (m.deleted) { kind = "gone"; body = h("em", {}, w("This message was deleted")); }
+    else if (m.uploadStatus === "uploading") body = h("em", {}, t("uploading"));
     else if (m.type === "image" && url) { kind = "media"; body = h("img", { src: url, alt: "", draggable: "false", onclick: () => lightbox(url) }); }
     else if (m.type === "video" && url) { kind = "media"; body = h("video", { src: url, controls: true, preload: "metadata", playsinline: true }); }
     else if (m.type === "voice" && url) {
@@ -222,8 +240,8 @@ function thread(pane, other) {
     }
     else body = translate && !mine ? tr(m.text || "") : h("span", { class: "txt", dir: "auto" }, m.text || "⚠");
     const quote = m.replyTo?.text && h("button", { type: "button", class: "quote", onclick: () => jump(m.replyTo.id) },
-      h("b", {}, who(m.replyTo.senderId)), h("span", {}, str(plain(m.replyTo.text))));
-    const meta = h("span", { class: "meta" }, clockTime(m.time), mine ? ticks(m, answered) : null);
+      h("b", {}, who(m.replyTo.senderId)), h("span", {}, str(rows.some(x => x.key === m.replyTo.id && x.deleted) ? "This message was deleted" : plain(m.replyTo.text))));
+    const meta = h("span", { class: "meta" }, clockTime(m.time), mine && !m.deleted ? ticks(m, answered) : null);
     const el = h("div", { class: "msg" + (mine ? " mine" : ""), "data-key": m.key },
       h("div", { class: "bubble " + kind }, m.forwarded && h("i", { class: "fwd" }, ic("forward"), w("Forwarded")), quote, body, meta));
     gestures(el, m);
@@ -242,7 +260,7 @@ function thread(pane, other) {
       last = m.senderId;
       els.push(el);
     }
-    log.replaceChildren(...els);
+    log.replaceChildren(h("div", { class: "private" }, ic("lock"), h("span", {}, w("Private chat between you and"), " " + (otherName || "…") + ". ", w("Other Esar users can't open it."))), ...els);
     log.scrollTop = toEnd ? log.scrollHeight : top;
   }
 
@@ -284,7 +302,7 @@ function thread(pane, other) {
 
   const sendBtn = h("button", { class: "icon send", "aria-label": t("send") }, ic("plane"));
   let mic;
-  pane.append(h("header", {}, h("a", { class: "icon back", href: "#/messages", "aria-label": "back" }, ic("back")), pic, h("div", { class: "grow" }, name), callBtn(true, "Video call", "video"), callBtn(false, "Voice call", "phone"), tbtn), log, replyBar,
+  pane.append(h("header", {}, h("a", { class: "icon back", href: "#/messages", "aria-label": "back" }, ic("back")), pic, h("div", { class: "grow" }, name, state_), callBtn(true, "Video call", "video"), callBtn(false, "Voice call", "phone"), tbtn), log, replyBar,
     h("form", { class: "cform", onsubmit: e => {
       e.preventDefault();
       const text = input.value.trim();
@@ -297,9 +315,17 @@ function thread(pane, other) {
     send({ type: "voice", mediaUrl: "", duration: ms }, "Voice message", file, "video").catch(fail));
   state.subs.push(() => { mic.cancel(); stopPlaying(); });
 
+  let presence = {};
+  const showPresence = () => {
+    const live = Object.keys(presence.on || {}).length > 0, at = Number(presence.last) || 0;
+    state_.classList.toggle("live", live);
+    state_.textContent = live ? str("Online")
+      : !at ? "" : `${str("Last seen")} ${[str("Today"), str("Yesterday")].includes(dayName(at)) ? dayName(at).toLowerCase() : dayName(at)}, ${clockTime(at)}`;
+  };
+  state.subs.push(onValue(R(`users/${other}/presence`), x => { presence = x.val() || {}; showPresence(); }, () => {}));
   state.subs.push(onValue(query(R(base), orderByChild("time"), limitToLast(200)), s => {
     const before = rows.at(-1)?.key, first = !rows.length;
-    rows = []; s.forEach(m => { rows.push({ ...m.val(), key: m.key }); });
+    rows = []; s.forEach(m => { const v = m.val(); if (!v.deletedFor?.[uid()]) rows.push({ ...v, key: m.key }); });
     draw(first || rows.at(-1)?.key !== before);
     markSeen();
   }, fail));

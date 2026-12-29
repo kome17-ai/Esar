@@ -8,6 +8,7 @@ import { feedPrefs } from "./prefs.js";
 import { feed, composer } from "./posts.js";
 import { messagesView, markDelivered } from "./chat.js";
 import { watchCalls } from "./calls.js";
+import { presenceStart } from "./presence.js";
 import { insights } from "./insights.js";
 import { videos } from "./videos.js";
 import { liveList, liveRoom } from "./live.js";
@@ -16,7 +17,7 @@ import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
 
 document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }));
 const root = document.getElementById("app");
-let unread = 0, stop = [];
+let unread = 0, stop = [], leave = () => Promise.resolve();
 const arrived = {};
 
 export const langSelect = () => h("select", { class: "lang", "aria-label": t("language"), onchange: e => {
@@ -38,15 +39,10 @@ function theme(c = color, m = mode) {
 }
 dark.addEventListener("change", () => theme());
 
-export const footer = () => h("footer", {},
-  h("div", { class: "brand" }, "ESAR"),
-  h("nav", {}, h("a", { href: "#/" }, t("home")), h("a", { href: "#/messages" }, t("messages")), h("a", { href: "#/settings" }, t("settings")), h("a", { href: "#/policy" }, t("privacy"))),
-  langSelect(), h("small", {}, "© " + new Date().getFullYear() + " ESAR"));
-
 const policy = () => h("div", { class: "card pad" }, h("h2", {}, t("privacy")), h("p", {}, t("policy")), h("p", {}, t("terms")));
 const ico = name => h("i", { class: "ico " + name });
 const back = fallback => h("button", { type: "button", class: "goback", "aria-label": "back", onclick: () => history.length > 1 ? history.back() : location.hash = fallback || "#/" }, "←");
-const logout = () => pushStop().then(() => signOut(auth)).then(() => location.hash = "");
+const logout = () => leave().then(pushStop).then(() => signOut(auth)).then(() => location.hash = "");
 
 /* ---------- home header ---------- */
 function search() {
@@ -248,7 +244,7 @@ export function render() {
   document.documentElement.lang = lang();
   document.documentElement.dir = ["ar", "ur"].includes(lang()) ? "rtl" : "ltr";
   const [, a = "", b = ""] = location.hash.split("/");
-  if (!auth.currentUser) { root.replaceChildren(...(a === "policy" ? [h("main", {}, policy()), footer()] : authView(a))); return; }
+  if (!auth.currentUser) { root.replaceChildren(...(a === "policy" ? [h("main", {}, policy())] : authView(a))); return; }
   if (needsVerify()) { root.replaceChildren(...verifyView()); return; }
   if (!state.me) return;
   let page = "other", view;
@@ -265,11 +261,12 @@ export function render() {
   else if (a === "policy") view = titled(t("privacy"), policy());
   else { page = "home"; view = home(); }
   const chatting = a === "messages" && b, writing = a === "create" || a === "videos" || a === "live";
-  root.replaceChildren(...view, ...(chatting || writing ? [] : [footer(), nav(page)]), ...(a === "videos" ? [nav(page)] : []));
+  root.replaceChildren(...view, ...(chatting || writing ? [] : [nav(page)]), ...(a === "videos" ? [nav(page)] : []));
 }
 
 export async function enter() {
   stop.splice(0).forEach(off => off());
+  leave = () => Promise.resolve();
   state.me = null; state.saved = {}; state.hidden = {};
   if (!auth.currentUser || isBusy()) return render();
   const me = uid();
@@ -279,7 +276,8 @@ export async function enter() {
     state.me = p.val() || {}; state.saved = sv.val() || {}; state.hidden = hd.val() || {};
     feedPrefs.following(fo.val() || {}, me);
   } catch (e) { fail(e); state.me = {}; }
-  stop.push(watchCalls(),
+  leave = presenceStart(me);
+  stop.push(() => leave(), watchCalls(),
     onValue(R("users/" + me), x => { state.me = x.val() || {}; }),
     onValue(R("following/" + me), x => feedPrefs.following(x.val() || {}, me)),
     onValue(R("chats/" + me), x => {

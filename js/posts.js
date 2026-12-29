@@ -98,10 +98,10 @@ export function card(id, data, onGone) {
     summary.onclick = () => toast(Object.entries(tally).map(([e, n]) => `${e} ${n}`).join("   "));
     const mineR = p.likes?.[uid()];
     likeBtn.className = "act like" + (mineR ? " on" : "");
-    likeBtn.replaceChildren(h("b", {}, mineR ? asEmoji(mineR) : "♡"), h("span", {}, t("like")));
+    likeBtn.replaceChildren(mineR ? h("b", {}, asEmoji(mineR)) : h("i", { class: "ico heart" }), h("span", {}, t("like")));
     counts.textContent = [nComments ? `${nComments} 💬` : "", p.shares ? `${p.shares} ↗` : ""].filter(Boolean).join("   ");
     saveBtn.className = "act" + (state.saved[id] ? " on" : "");
-    saveBtn.replaceChildren(h("b", {}, state.saved[id] ? "★" : "☆"), h("span", {}, t(state.saved[id] ? "unsave" : "save")));
+    saveBtn.replaceChildren(h("i", { class: "ico bookmark" }), h("span", {}, t(state.saved[id] ? "unsave" : "save")));
   }
   state.subs.push(onValue(R("comments/" + id), s => {
     nComments = 0; s.forEach(c => { nComments += 1 + Object.keys(c.val().replies || {}).length; }); paint();
@@ -110,8 +110,8 @@ export function card(id, data, onGone) {
   const el = h("article", { class: "card post", id: "p-" + id }, head, title, textOf(p) ? tr(textOf(p)) : null, media(p),
     h("div", { class: "stats" }, summary, counts),
     h("div", { class: "actions" }, picker, likeBtn,
-      h("button", { class: "act", onclick: toggle }, h("b", {}, "💬"), h("span", {}, t("comment"))),
-      h("button", { class: "act", onclick: share }, h("b", {}, "↗"), h("span", {}, t("share"))), saveBtn),
+      h("button", { class: "act", onclick: toggle }, h("i", { class: "ico bubble-o" }), h("span", {}, t("comment"))),
+      h("button", { class: "act", onclick: share }, h("i", { class: "ico forward" }), h("span", {}, t("share"))), saveBtn),
     comments);
   paint();
   return { el, update: d => { p = d; paint(); }, open: () => comments.hidden && toggle() };
@@ -180,20 +180,31 @@ function commentBox(box, postId, owner) {
   }, fail));
 }
 
+const places = v => String(v || "").toLowerCase().split(",").map(x => x.trim()).filter(x => x.length > 2);
+const near = (a, b) => places(a).some(x => places(b).includes(x));
+
 /* A live list of posts. mode: {author, reels, onCount} | {saved:true} | {one:id} | {} */
 export function feed(mode = {}) {
   const wrap = h("div", { class: "feed" }), list = h("div", {}), cards = new Map();
   const empty = h("p", { class: "muted center", hidden: true }, t("noposts"));
   const more = h("button", { class: "btn ghost wide", hidden: true }, t("more"));
   wrap.append(list, empty, more);
-  let size = 15, off;
+  let size = mode.following || mode.nearby || mode.liked ? 120 : 15, off;
+  wrap.stop = () => off?.();
+  const nothing = mode.nearby ? (state.me?.location ? "No posts from your area yet" : "Add your location on your profile to see posts near you")
+    : mode.following ? "No posts from people you follow yet" : null;
+  if (nothing) empty.replaceChildren(w(nothing));
   const gone = id => { cards.get(id)?.el.remove(); cards.delete(id); };
   function show(entries) {
     entries = entries.filter(([id, p]) => p && !state.hidden[id] && (textOf(p) || p.mediaUrl || p.videoUrl || p.mediaUrls));
     entries.sort((a, b) => (b[1].time || 0) - (a[1].time || 0));
     mode.onCount?.(entries.length);
     if (mode.reels) entries = entries.filter(([, p]) => p.isReel);
-    if (!mode.author && !mode.saved && !mode.one) entries = entries.filter(([, p]) => feedPrefs.allows(p));
+    if (mode.media) entries = entries.filter(([, p]) => p.mediaUrl || p.videoUrl || p.mediaUrls);
+    if (mode.liked) entries = entries.filter(([, p]) => p.likes?.[mode.liked]);
+    if (mode.following) entries = entries.filter(([, p]) => feedPrefs.follows(p.author_uid || p.authorUid || p.uid));
+    if (mode.nearby) entries = entries.filter(([, p]) => near(p.location, state.me?.location));
+    if (!mode.author && !mode.saved && !mode.one && !mode.liked) entries = entries.filter(([, p]) => feedPrefs.allows(p));
     const keep = new Set(entries.map(e => e[0]));
     [...cards.keys()].filter(id => !keep.has(id)).forEach(gone);
     entries.forEach(([id, p], i) => {

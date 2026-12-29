@@ -49,7 +49,7 @@ function summary(id, owner, peer, last, time, unread) {
 }
 
 /* writes a message into the chat with "to", uploading its file first if there is one */
-async function deliver(to, msg, preview, file, kind) {
+export async function deliver(to, msg, preview, file, kind) {
   const id = chatId(uid(), to), node = push(R("messages/" + id)), time = Date.now();
   waiting.add(node.key);
   await set(node, { senderId: uid(), time, uploadStatus: file ? "uploading" : "sent", ...msg });
@@ -131,14 +131,34 @@ function forwardSheet(m) {
 
 export function messagesView(other) {
   const list = h("div", { class: "chatlist" }), pane = h("div", { class: "thread" });
-  const box = h("div", { class: "card chats" + (other ? " open" : "") }, h("aside", {}, h("h2", {}, t("messages")), list), pane);
+  const active = h("div", { class: "activenow", hidden: true }), strip = h("div", {});
+  active.append(h("small", { class: "muted" }, w("Active now")), strip);
+  const find = h("input", { type: "search", placeholder: str("Search messages"), oninput: () => filter() });
+  const filter = () => { const q = find.value.trim().toLowerCase(); [...list.children].forEach(r => r.hidden = !!q && !r.textContent.toLowerCase().includes(q)); };
+  const online = new Map(), watched = new Set();
+  const watch = id => {
+    if (watched.has(id)) return;
+    watched.add(id);
+    state.subs.push(onValue(R(`users/${id}/presence/on`), x => {
+      if (!x.val()) { online.get(id)?.remove(); online.delete(id); }
+      else if (!online.has(id)) user(id).then(u => {
+        if (online.has(id)) return;
+        const el = h("a", { href: "#/messages/" + id }, avatar(photoOf(u), nameOf(u), 54), h("span", {}, nameOf(u).split(" ")[0]));
+        online.set(id, el); strip.append(el); active.hidden = false;
+      });
+      active.hidden = !online.size;
+    }, () => {}));
+  };
+  const box = h("div", { class: "card chats" + (other ? " open" : "") }, h("aside", {}, h("h2", {}, t("messages")),
+    h("label", { class: "msearchbar" }, h("i", { class: "ico glass" }), find), active, list), pane);
   state.subs.push(onValue(R("chats/" + uid()), s => {
     const rows = [];
     s.forEach(c => { rows.push([c.key, c.val()]); });
     rows.sort((a, b) => (b[1].time || 0) - (a[1].time || 0));
     list.replaceChildren(...(rows.length ? rows.filter(([, c]) => c.otherUser).map(([, c]) => {
-      const name = h("b", {}, "…"), pic = h("span", {}, avatar("", "E", 46));
-      user(c.otherUser).then(u => { name.textContent = nameOf(u); pic.replaceChildren(avatar(photoOf(u), nameOf(u), 46)); });
+      watch(c.otherUser);
+      const name = h("b", {}, "…"), pic = h("span", {}, avatar("", "E", 54));
+      user(c.otherUser).then(u => { name.textContent = nameOf(u); pic.replaceChildren(avatar(photoOf(u), nameOf(u), 54)); filter(); });
       return h("a", { class: "chatrow" + (c.otherUser === other ? " on" : ""), href: "#/messages/" + c.otherUser }, pic,
         h("span", { class: "grow" }, name, h("small", { class: "muted last" }, kindIcon[c.lastMessage] ? [ic(kindIcon[c.lastMessage]), str(c.lastMessage)] : c.lastMessage === "This message was deleted" ? str(c.lastMessage) : c.lastMessage || "")),
         h("small", { class: "muted" }, ago(c.time), c.unreadCount > 0 && c.otherUser !== other ? h("i", { class: "badge" }, String(c.unreadCount)) : null));

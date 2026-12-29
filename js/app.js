@@ -9,6 +9,7 @@ import { feed, composer } from "./posts.js";
 import { messagesView, markDelivered } from "./chat.js";
 import { watchCalls } from "./calls.js";
 import { presenceStart } from "./presence.js";
+import { market } from "./market.js";
 import { insights } from "./insights.js";
 import { videos } from "./videos.js";
 import { liveList, liveRoom } from "./live.js";
@@ -29,11 +30,11 @@ export const langSelect = () => h("select", { class: "lang", "aria-label": t("la
 /* ---------- colours and light/dark ---------- */
 const COLORS = { blue: "#2563eb", cyan: "#00808f", indigo: "#4338ca", red: "#c62835", gold: "#8f6a0a", silver: "#566173", green: "#157a4a", purple: "#7b2fbe" };
 const stored = (k, d) => { try { return localStorage.getItem(k) || d; } catch { return d; } };
-let color = stored("esar-color", "blue"), mode = stored("esar-mode", "light");
+let color = stored("esar-green", "") ? stored("esar-color", "green") : (stored("esar-color", "blue") === "blue" ? "green" : stored("esar-color", "blue")), mode = stored("esar-mode", "light");
 const dark = matchMedia("(prefers-color-scheme: dark)");
 function theme(c = color, m = mode) {
-  color = COLORS[c] ? c : "blue"; mode = ["dark", "system"].includes(m) ? m : "light";
-  try { localStorage.setItem("esar-color", color); localStorage.setItem("esar-mode", mode); } catch {}
+  color = COLORS[c] ? c : "green"; mode = ["dark", "system"].includes(m) ? m : "light";
+  try { localStorage.setItem("esar-color", color); localStorage.setItem("esar-green", "1"); localStorage.setItem("esar-mode", mode); } catch {}
   Object.assign(document.documentElement.dataset, { color, theme: mode === "system" ? (dark.matches ? "dark" : "light") : mode });
   document.querySelector('meta[name="theme-color"]').content = COLORS[color];
 }
@@ -60,30 +61,64 @@ function search() {
   return h("div", { class: "search" }, ico("glass"), input, results);
 }
 
+const thumbOf = p => safe(p.thumbUrl || p.thumbnailUrl);
+
+/* the most watched videos posted in Esar; hidden until there are some */
+function trending() {
+  const row = h("div", { class: "trow" });
+  const box = h("section", { class: "trend", hidden: true }, h("div", { class: "thead" }, h("h2", {}, ico("flame"), w("Trending Now")), h("a", { href: "#/videos" }, w("See all"), " ›")), row);
+  get(query(R("posts"), orderByKey(), limitToLast(80))).then(snap => {
+    const list = [];
+    snap.forEach(c => { const p = c.val(); if (safe(p.videoUrl || (p.mediaType === "video" ? p.mediaUrl : "")) && !state.hidden[c.key]) list.push([c.key, p]); });
+    list.sort((a, b) => (Number(b[1].views) || 0) - (Number(a[1].views) || 0));
+    row.replaceChildren(...list.slice(0, 10).map(([id, p]) => h("a", { class: "tcard", href: "#/post/" + id },
+      thumbOf(p) && h("img", { src: thumbOf(p), alt: "", loading: "lazy" }), ico("play"),
+      h("b", {}, p.post_text || p.title_en || p.authorName || "EsarVid"), h("small", {}, ico("eye"), " " + short(Number(p.views) || 0)))));
+    box.hidden = !list.length;
+  }).catch(() => {});
+  return box;
+}
+const short = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n);
+
+let homeTab = "all";
 function home() {
   const me = state.me || {};
+  const holder = h("div", {}), trend = trending();
+  let current;
+  const tabs = h("div", { class: "htabs" }, [["all", "For You"], ["following", "Following"], ["nearby", "Nearby"]].map(([key, name]) =>
+    h("button", { type: "button", "data-key": key, class: key === homeTab ? "on" : "", onclick: () => { homeTab = key; fill(); } }, w(name))));
+  function fill() {
+    [...tabs.children].forEach(b => b.classList.toggle("on", b.dataset.key === homeTab));
+    current?.stop();
+    current = feed(homeTab === "all" ? {} : { [homeTab]: true });
+    holder.replaceChildren(current);
+  }
+  fill();
+  const quick = (icon, name, cls) => h("a", { href: "#/create", class: cls }, ico(icon), h("span", {}, w(name)));
   return [
     h("div", { class: "hometop" },
       h("div", { class: "bar1" }, logo(), h("span", { class: "word" }, "ESAR"),
+        h("a", { class: "round", href: "#/market", "aria-label": s("Market") }, ico("store")),
         h("a", { class: "round", href: "#/notifications", "aria-label": s("Notifications") }, ico("bell")),
-        h("a", { class: "me", href: "#/u/" + uid(), "aria-label": t("profile") }, avatar(photoOf(me), nameOf(me), 50))),
+        h("a", { class: "me", href: "#/u/" + uid(), "aria-label": t("profile") }, avatar(photoOf(me), nameOf(me), 46))),
       search()),
-    h("main", {},
-      h("div", { class: "card quick" }, h("a", { class: "say", href: "#/create" }, t("whats")), h("a", { class: "pv", href: "#/create" }, ico("image"), w("Photo / Video"))),
-      h("h2", { class: "latest" }, w("Latest from the house")),
-      feed()),
-    h("a", { class: "fab", href: "#/create", "aria-label": s("Create post") }, "+")
+    h("main", { class: "homemain" },
+      h("div", { class: "card quick" },
+        h("div", { class: "qtop" }, avatar(photoOf(me), nameOf(me), 44), h("a", { class: "say", href: "#/create" }, w("What's happening in the house?")),
+          h("a", { class: "pv", href: "#/create" }, ico("image"), w("Photo / Video"))),
+        h("div", { class: "qrow" }, quick("image", "Photo", "g"), quick("video", "Video", "r"), quick("smile", "Feeling", "y"), quick("pin", "Location", "r"))),
+      tabs, holder, trend)
   ];
 }
 
 /* ---------- profile ---------- */
 function profile(id) {
   const head = h("div", { class: "prof" }), mine = id === uid();
-  let u = {}, followers = {}, following = {}, editing = false, tab = "posts", nPosts = 0;
-  const count = h("b", {}, "0"), list = h("div", {});
+  let u = {}, followers = {}, following = {}, editing = false, tab = "posts";
+  const list = h("div", {});
   const show = which => {
     tab = which;
-    list.replaceChildren(feed({ author: id, reels: which === "reels", onCount: n => { nPosts = n; count.textContent = String(n); } }));
+    list.replaceChildren(which === "likes" ? feed({ liked: id }) : feed({ author: id, reels: which === "reels", media: which === "media"}));
     draw();
   };
   const setImage = async keys => {
@@ -102,6 +137,16 @@ function profile(id) {
       else { await navigator.clipboard.writeText(url); toast(t("copied")); }
     } catch (e) { if (e.name !== "AbortError") fail(e); }
   };
+  function followedBy() {
+    const ids = Object.keys(followers);
+    if (!ids.length) return null;
+    const faces = h("span", { class: "faces" }), words = h("span", {});
+    Promise.all(ids.slice(0, 4).map(x => user(x))).then(people => {
+      faces.replaceChildren(...people.map(p => avatar(photoOf(p), nameOf(p), 34)));
+      words.replaceChildren(w("Followed by"), " ", h("b", {}, nameOf(people[0])), ...(ids.length > 1 ? [` +${ids.length - 1}`] : []));
+    });
+    return h("div", { class: "followedby" }, faces, words);
+  }
   function draw() {
     const name = nameOf(u), cover = safe(u.coverUrl || u.coverPhoto), bio = u.bio || u.description;
     const follow = () => {
@@ -145,8 +190,9 @@ function profile(id) {
           u.location && h("p", { class: "info" }, ico("pin"), u.location),
           u.joined && h("p", { class: "info" }, ico("calendar"), w("Joined"), " " + u.joined),
           mine && h("a", { class: "insbtn", href: "#/insights" }, ico("bars"), w("Insights"))]),
-      h("div", { class: "pstats" }, stat(count, t("posts")), stat(h("b", {}, String(Object.keys(followers).length)), t("followers")), stat(h("b", {}, String(Object.keys(following).length)), t("following"))),
-      h("div", { class: "ptabs" }, tabBtn("posts", t("posts")), tabBtn("reels", w("Reels"))));
+      h("div", { class: "pcounts" }, stat(h("b", {}, String(Object.keys(following).length)), t("following")), stat(h("b", {}, String(Object.keys(followers).length)), t("followers"))),
+      followedBy(),
+      h("div", { class: "ptabs" }, tabBtn("posts", t("posts")), tabBtn("reels", w("Reels")), tabBtn("media", w("Media")), tabBtn("likes", w("Likes"))));
   }
   const redraw = () => { if (!editing) draw(); };
   state.subs.push(
@@ -233,34 +279,35 @@ function notifications() {
 /* ---------- routing ---------- */
 const titled = (title, content) => [h("header", { class: "subbar" }, back(), h("h1", {}, title)), h("main", {}, content)];
 const nav = page => h("nav", { class: "dock" },
-  h("a", { href: "#/", class: page === "home" ? "on" : "" }, ico("house"), h("span", {}, w("House"))),
-  h("a", { href: "#/videos", class: page === "videos" ? "on" : "" }, ico("video"), h("span", {}, "EsarVid")),
-  h("a", { href: "#/live", class: page === "live" ? "on" : "" }, ico("broadcast"), h("span", {}, "Live")),
-  h("a", { href: "#/messages", class: page === "messages" ? "on" : "", "data-tab": "messages" }, ico("mail"), h("span", {}, t("message")), h("i", { class: "badge", hidden: !unread }, String(unread))));
+  [["home", "#/", "house", w("Home")], ["videos", "#/videos", "playbox", w("Videos")], ["live", "#/live", "broadcast", "Live"],
+   ["messages", "#/messages", "mail", w("Messages")], ["profile", "#/u/" + uid(), "person", t("profile")]].map(([key, href, icon, name]) =>
+    h("a", { href, class: page === key ? "on" : "", "data-tab": key }, ico(icon), h("span", {}, name),
+      key === "messages" && h("i", { class: "badge", hidden: !unread }, String(unread)))));
 
 export function render() {
   if (isBusy()) return;
   state.subs.splice(0).forEach(off => off());
   document.documentElement.lang = lang();
   document.documentElement.dir = ["ar", "ur"].includes(lang()) ? "rtl" : "ltr";
-  const [, a = "", b = ""] = location.hash.split("/");
+  const [, a = "", b = "", c = ""] = location.hash.split("/");
   if (!auth.currentUser) { root.replaceChildren(...(a === "policy" ? [h("main", {}, policy())] : authView(a))); return; }
   if (needsVerify()) { root.replaceChildren(...verifyView()); return; }
   if (!state.me) return;
   let page = "other", view;
-  if (a === "u" && b) view = profile(b);
+  if (a === "u" && b) { if (b === uid()) page = "profile"; view = profile(b); }
   else if (a === "create") view = [h("main", { class: "creating" }, composer())];
   else if (a === "messages") { page = "messages"; view = b ? [h("main", { class: "messages" }, messagesView(b))] : titled(t("messages"), messagesView(b)); }
   else if (a === "saved") view = titled(t("saved"), feed({ saved: true }));
   else if (a === "videos") { page = "videos"; view = [h("main", { class: "watching" }, videos())]; }
   else if (a === "live") { page = "live"; view = [h("main", { class: "watching" }, b ? liveRoom(b) : liveList())]; }
+  else if (a === "market") { page = "market"; view = [h("main", { class: "watching" }, market(b, c))]; }
   else if (a === "insights") view = titled(w("Insights"), insights());
   else if (a === "notifications") view = titled(w("Notifications"), notifications());
   else if (a === "settings") view = PAGES[b] ? titled(w(PAGES[b][0]), PAGES[b][1]()) : titled(t("settings"), settings());
   else if (a === "post" && b) view = titled(t("post"), feed({ one: b }));
   else if (a === "policy") view = titled(t("privacy"), policy());
   else { page = "home"; view = home(); }
-  const chatting = a === "messages" && b, writing = a === "create" || a === "videos" || a === "live";
+  const chatting = a === "messages" && b, writing = a === "create" || a === "videos" || a === "live" || a === "market";
   root.replaceChildren(...view, ...(chatting || writing ? [] : [nav(page)]), ...(a === "videos" ? [nav(page)] : []));
 }
 

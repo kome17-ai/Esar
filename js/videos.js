@@ -53,6 +53,18 @@ function slide(x, play) {
       if (x.post) await runTransaction(R(`posts/${x.id}/shares`), n => (n || 0) + 1);
     } catch (e) { if (e.name !== "AbortError") fail(e); }
   };
+  let owner = null;
+  if (x.owner) {
+    const pic = h("a", { href: "#/u/" + x.owner }, avatar(x.photo, x.name, 46));
+    const plus = h("button", { type: "button", class: "vplus", hidden: true, "aria-label": t("follow"), onclick: () => {
+      plus.hidden = true;
+      Promise.all([set(R(`following/${uid()}/${x.owner}`), true), set(R(`followers/${x.owner}/${uid()}`), true)])
+        .then(() => notify(x.owner, { type: "follow", message: `${nameOf(state.me)} started following you` })).catch(fail);
+    } }, "+");
+    owner = h("div", { class: "vowner" }, pic, plus);
+    if (x.owner !== uid()) get(R(`following/${uid()}/${x.owner}`)).then(f => plus.hidden = !!f.val()).catch(() => {});
+    user(x.owner).then(u => { if (realName(u)) pic.replaceChildren(avatar(photoOf(u), nameOf(u), 46)); });
+  }
   const paint = () => {
     const likes = x.p.likes || {}, liked = !!likes[uid()], saved = !!state.saved[x.id];
     const buttons = [];
@@ -75,17 +87,18 @@ function slide(x, play) {
       keep.classList.toggle("on", saved);
       buttons.push(like, act("chat", t("comment"), t("comment"), () => location.hash = "#/post/" + x.id), keep);
     }
-    rail.replaceChildren(...buttons, act("share", t("share"), t("share"), share));
+    rail.replaceChildren(...(owner ? [owner] : []), ...buttons, act("share", t("share"), t("share"), share));
   };
   paint();
 
   const face = h("span", {}, avatar(x.photo, x.name, 40)), who = h("b", {}, x.name);
-  if (x.owner) user(x.owner).then(u => { if (!realName(u)) return; who.textContent = nameOf(u); face.replaceChildren(avatar(photoOf(u), nameOf(u), 40)); });
+  const sound_ = h("span", {}, x.name);
+  if (x.owner) user(x.owner).then(u => { if (!realName(u)) return; who.textContent = sound_.textContent = nameOf(u); face.replaceChildren(avatar(photoOf(u), nameOf(u), 40)); });
   const caption = h("p", { dir: "auto", onclick: () => caption.classList.toggle("open") }, x.text);
   const el = h("section", { class: "slide" }, video, paused, rail,
     h("div", { class: "vinfo" },
       x.owner ? h("a", { href: "#/u/" + x.owner }, face, who) : h("span", { class: "vby" }, face, who),
-      caption, x.p.views ? h("small", {}, short(Number(x.p.views) || 0) + " ", w("Views")) : null),
+      caption, h("small", { class: "sound" }, "♫ ", w("original sound"), " - ", sound_), x.p.views ? h("small", {}, short(Number(x.p.views) || 0) + " ", w("Views")) : null),
     h("div", { class: "vline" }, line));
   return { el, video, x, who };
 }

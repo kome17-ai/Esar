@@ -12,6 +12,8 @@ import { presenceStart } from "./presence.js";
 import { market } from "./market.js";
 import { followList, searchPage, groupsPage, newGroup, groupPage, storiesRow } from "./social.js";
 import { insights } from "./insights.js";
+import { promote, sponsored } from "./promo.js";
+import { jobs } from "./jobs.js";
 import { videos } from "./videos.js";
 import { liveList, liveRoom } from "./live.js";
 import { pushStart, pushStop } from "./webpush.js";
@@ -106,11 +108,14 @@ function home() {
       search()),
     h("main", { class: "homemain" },
       storiesRow(),
+      h("div", { class: "hub" },
+        h("a", { href: "#/jobs" }, ico("brief"), h("div", {}, h("b", {}, w("Jobs")), h("small", {}, w("Find work or hire")))),
+        h("a", { href: "#/promote", class: "gold" }, ico("megaphone"), h("div", {}, h("b", {}, w("Promote")), h("small", {}, w("Reach more people"))))),
       h("div", { class: "card quick" },
         h("div", { class: "qtop" }, avatar(photoOf(me), nameOf(me), 44), h("a", { class: "say", href: "#/create" }, w("What's happening in the house?")),
           h("a", { class: "pv", href: "#/create" }, ico("image"), w("Photo / Video"))),
         h("div", { class: "qrow" }, quick("image", "Photo", "g"), quick("video", "Video", "r"), quick("smile", "Feeling", "y"), quick("pin", "Location", "r"))),
-      tabs, holder, trend)
+      tabs, homeTab === "all" ? sponsored() : null, holder, trend)
   ];
 }
 
@@ -192,7 +197,7 @@ function profile(id) {
         form || [bio && h("div", { class: "bio" }, tr(bio)),
           u.location && h("p", { class: "info" }, ico("pin"), u.location),
           u.joined && h("p", { class: "info" }, ico("calendar"), w("Joined"), " " + u.joined),
-          mine && h("a", { class: "insbtn", href: "#/insights" }, ico("bars"), w("Insights"))]),
+          mine && h("div", { class: "igrid" }, h("a", { class: "insbtn", href: "#/insights" }, ico("bars"), w("Insights")), h("a", { class: "insbtn", href: "#/promote" }, ico("megaphone"), w("Promote")))]),
       h("div", { class: "pcounts" }, h("a", { href: `#/u/${id}/following` }, h("b", {}, String(Object.keys(following).length)), h("span", {}, t("following"))), h("a", { href: `#/u/${id}/followers` }, h("b", {}, String(Object.keys(followers).length)), h("span", {}, t("followers")))),
       followedBy(),
       h("div", { class: "ptabs" }, tabBtn("posts", t("posts")), tabBtn("reels", w("Reels")), tabBtn("media", w("Media")), tabBtn("likes", w("Likes"))));
@@ -218,6 +223,7 @@ function settings() {
     group(w("Security"), rowLink("#/settings/security", "🔒", w("Password and security"))),
     group(w("Privacy"), rowLink("#/settings/privacy", "🛡️", w("Privacy")), rowLink("#/settings/blocked", "🚫", w("Blocked accounts")),
       h("label", { class: "srow" }, h("span", { class: "dot" }, "🌐"), h("span", { class: "grow" }, t("language")), langSelect())),
+    group(w("Grow and work"), rowLink("#/insights", ico("bars"), w("Insights")), rowLink("#/promote", ico("megaphone"), w("Promotion")), rowLink("#/jobs", ico("brief"), w("Jobs"))),
     group(w("Notifications"), rowLink("#/notifications", "🔔", w("Notifications"))),
     group(w("Preferences"), rowLink("#/settings/feed", "📰", w("Feed preferences")), rowLink("#/settings/appearance", "◐", w("Appearance")), rowLink("#/saved", "★", t("saved"))),
     group(w("Help & information"), rowLink("#/settings/help", "?", w("Help and support")), rowLink("#/settings/about", "ⓘ", w("About Esar"))),
@@ -310,6 +316,8 @@ export function render() {
   else if (a === "live") { page = "live"; view = [h("main", { class: "watching" }, b ? liveRoom(b) : liveList())]; }
   else if (a === "market") { page = "market"; view = [h("main", { class: "watching" }, market(b, c))]; }
   else if (a === "insights") view = titled(w("Insights"), insights());
+  else if (a === "promote") view = titled(w("Promotion"), promote(b));
+  else if (a === "jobs") view = titled(w({ v: "Job", apply: "Apply", c: "Company", setup: "Your company", desk: "My company", post: "Post a job", apps: "My applications", a: "Application", admin: "Admin" }[b] || "Jobs"), jobs(b, c));
   else if (a === "notifications") view = titled(w("Notifications"), notifications());
   else if (a === "settings") view = PAGES[b] ? titled(w(PAGES[b][0]), PAGES[b][1]()) : titled(t("settings"), settings());
   else if (a === "post" && b) view = titled(t("post"), feed({ one: b }));

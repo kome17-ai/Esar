@@ -1,5 +1,6 @@
 import { R, set, get, push, update, onValue, runTransaction, query, orderByChild, limitToLast } from "./fb.js";
 import { h, safe, fail, toast, user, nameOf, photoOf, avatar, ago, pick, upload, ic, videoInfo, notify, state, uid } from "./ui.js";
+import { isOnline } from "./presence.js";
 import { t, lang } from "./i18n.js";
 import { tr } from "./translate.js";
 import { w, s as str } from "./words.js";
@@ -140,19 +141,22 @@ export function messagesView(other) {
   active.append(h("small", { class: "muted" }, w("Active now")), strip);
   const find = h("input", { type: "search", placeholder: str("Search messages"), oninput: () => filter() });
   const filter = () => { const q = find.value.trim().toLowerCase(); [...list.children].forEach(r => r.hidden = !!q && !r.textContent.toLowerCase().includes(q)); };
-  const online = new Map(), watched = new Set();
+  const online = new Map(), watched = new Set(), raw = new Map();
+  const refresh = id => {
+    if (!isOnline(raw.get(id))) { online.get(id)?.remove(); online.delete(id); }
+    else if (!online.has(id)) user(id).then(u => {
+      if (online.has(id) || !isOnline(raw.get(id))) return;
+      const el = h("a", { href: "#/messages/" + id }, avatar(photoOf(u), nameOf(u), 54), h("span", {}, nameOf(u).split(" ")[0]));
+      online.set(id, el); strip.append(el); active.hidden = false;
+    });
+    active.hidden = !online.size;
+  };
+  const ticker = setInterval(() => raw.forEach((_, id) => refresh(id)), 20000);
+  state.subs.push(() => clearInterval(ticker));
   const watch = id => {
     if (watched.has(id)) return;
     watched.add(id);
-    state.subs.push(onValue(R(`users/${id}/presence/on`), x => {
-      if (!x.val()) { online.get(id)?.remove(); online.delete(id); }
-      else if (!online.has(id)) user(id).then(u => {
-        if (online.has(id)) return;
-        const el = h("a", { href: "#/messages/" + id }, avatar(photoOf(u), nameOf(u), 54), h("span", {}, nameOf(u).split(" ")[0]));
-        online.set(id, el); strip.append(el); active.hidden = false;
-      });
-      active.hidden = !online.size;
-    }, () => {}));
+    state.subs.push(onValue(R(`users/${id}/presence/on`), x => { raw.set(id, x.val()); refresh(id); }, () => {}));
   };
   const box = h("div", { class: "card chats" + (other ? " open" : "") }, h("aside", {}, h("h2", {}, t("messages")),
     h("label", { class: "msearchbar" }, h("i", { class: "ico glass" }), find), active, list), pane);
@@ -342,11 +346,13 @@ function thread(pane, other) {
 
   let presence = {};
   const showPresence = () => {
-    const live = Object.keys(presence.on || {}).length > 0, at = Number(presence.last) || 0;
+    const live = isOnline(presence.on), at = Number(presence.last) || 0;
     state_.classList.toggle("live", live);
     state_.textContent = live ? str("Online")
       : !at ? "" : `${str("Last seen")} ${[str("Today"), str("Yesterday")].includes(dayName(at)) ? dayName(at).toLowerCase() : dayName(at)}, ${clockTime(at)}`;
   };
+  const again = setInterval(showPresence, 20000);
+  state.subs.push(() => clearInterval(again));
   state.subs.push(onValue(R(`users/${other}/presence`), x => { presence = x.val() || {}; showPresence(); }, () => {}));
   state.subs.push(onValue(query(R(base), orderByChild("time"), limitToLast(200)), s => {
     const before = rows.at(-1)?.key, first = !rows.length;

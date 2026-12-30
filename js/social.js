@@ -277,14 +277,34 @@ export function storiesRow() {
     }));
   }
   draw();
-  state.subs.push(onValue(R("stories"), snap => {
-    groups = {};
-    snap.forEach(owner => {
-      const items = Object.entries(owner.val() || {}).map(([id, x]) => ({ ...x, id })).filter(x => Date.now() - x.time < DAY).sort((a, b) => a.time - b.time);
-      if (items.length) groups[owner.key] = items;
+  /* only my own status and the status of people who follow me back */
+  const links = new Map();
+  const items = x => Object.entries(x || {}).map(([id, v]) => ({ ...v, id })).filter(v => Date.now() - v.time < DAY).sort((a, b) => a.time - b.time);
+  const watch = id => onValue(R("stories/" + id), snap => {
+    const list = items(snap.val());
+    if (list.length) groups[id] = list; else delete groups[id];
+    draw();
+  }, () => {});
+  const drop = id => {
+    const link = links.get(id);
+    if (!link) return;
+    link.back(); link.story?.(); links.delete(id); delete groups[id];
+  };
+  const offMine = watch(uid());
+  const offFollowing = onValue(R("following/" + uid()), snap => {
+    const follow = snap.val() || {};
+    [...links.keys()].filter(id => !follow[id]).forEach(drop);
+    Object.keys(follow).filter(id => follow[id] && id !== uid() && !links.has(id)).forEach(id => {
+      const link = {};
+      links.set(id, link);
+      link.back = onValue(R(`following/${id}/${uid()}`), back => {
+        if (back.val()) { if (!link.story) link.story = watch(id); }
+        else { link.story?.(); link.story = null; delete groups[id]; draw(); }
+      }, () => {});
     });
     draw();
-  }, () => {}));
+  }, () => {});
+  state.subs.push(() => { offMine(); offFollowing(); [...links.keys()].forEach(drop); });
   return row;
 }
 

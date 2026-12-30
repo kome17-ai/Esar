@@ -45,6 +45,7 @@ export function card(id, data, onGone) {
   });
   const feel = p.feeling && h("span", { class: "muted" }, ` · ${p.feelingEmoji || ""} ${FEELINGS[p.feeling.toLowerCase()] ? t(p.feeling.toLowerCase()) : p.feeling}`);
   const menu = h("div", { class: "menu", hidden: true },
+    mine ? h("button", { onclick: () => location.hash = "#/promote/" + id }, "Promote") : null,
     mine ? h("button", { onclick: () => confirm(t("confirm_del")) && remove(R("posts/" + id)).then(() => onGone(id)).catch(fail) }, "🗑 " + t("delete"))
       : [h("button", { onclick: () => { state.hidden[id] = true; set(R(`users/${uid()}/hiddenPosts/${id}`), true).catch(fail); onGone(id); } }, "🙈 " + t("hide_p")),
          h("button", { onclick: () => { menu.hidden = true; set(R(`reports/${id}/${uid()}`), { uid: uid(), time: Date.now() }).then(() => toast(t("reported"))).catch(fail); } }, "🚩 " + t("report"))]);

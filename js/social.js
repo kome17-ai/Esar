@@ -264,16 +264,21 @@ export function storiesRow() {
   const row = h("div", { class: "stories" });
   const me = state.me || {};
   let groups = {};
-  const bubble = (label, pic, onclick, cls) => h("button", { type: "button", class: "story " + cls, onclick }, h("span", { class: "sring" }, pic), h("small", {}, label));
+  /* the newest status is the cover of the card; a video shows its first frame */
+  const cover = (item, photo) => {
+    const url = item?.type === "video" ? safe(item.mediaUrl)?.replace("/video/upload/", "/video/upload/so_0,w_360,c_limit/").replace(/\.[a-z0-9]+$/i, ".jpg") : item?.type === "text" ? "" : safe(item?.mediaUrl) || safe(photo);
+    return url ? h("img", { class: "h2-cover", src: url, alt: "", loading: "lazy" }) : h("span", { class: "h2-cover words" }, item?.text || "");
+  };
+  const card = (label, back, pic, onclick, cls) => h("button", { type: "button", class: "h2-story " + cls, onclick }, back, h("span", { class: "h2-ring" }, pic), h("small", {}, label));
   function draw() {
     const mine = groups[uid()] || [];
     const others = Object.entries(groups).filter(([id]) => id !== uid()).sort((a, b) => b[1].at(-1).time - a[1].at(-1).time);
-    const add = bubble(w("Your status"), avatar(photoOf(me), nameOf(me), 62), () => mine.length ? view(uid(), mine) : addStatus(), mine.length ? "live" : "none");
+    const add = card(w("Your status"), cover(mine.at(-1), photoOf(me)), avatar(photoOf(me), nameOf(me), 38), () => mine.length ? view(uid(), mine) : addStatus(), mine.length ? "live" : "none");
     add.append(h("i", { class: "splus", onclick: e => { e.stopPropagation(); addStatus(); } }, "+"));
     row.replaceChildren(add, ...others.map(([id, items]) => {
-      const pic = h("span", {}, avatar("", "E", 62)), name = h("span", {}, "…");
-      user(id).then(u => { pic.replaceChildren(avatar(photoOf(u), nameOf(u), 62)); name.textContent = nameOf(u).split(" ")[0]; });
-      return bubble(name, pic, () => view(id, items), items.every(x => x.views?.[uid()]) ? "seen" : "live");
+      const pic = h("span", {}, avatar("", "E", 38)), name = h("span", {}, "…"), back = h("span", { class: "h2-back" }, cover(items.at(-1), ""));
+      user(id).then(u => { pic.replaceChildren(avatar(photoOf(u), nameOf(u), 38)); name.textContent = nameOf(u).split(" ")[0]; });
+      return card(name, back, pic, () => view(id, items), items.every(x => x.views?.[uid()]) ? "seen" : "live");
     }));
   }
   draw();

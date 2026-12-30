@@ -9,7 +9,11 @@ const INDUSTRIES = ["Technology", "Finance & Banking", "Healthcare", "Education"
   "Retail & Commerce", "Hospitality", "Construction", "Media & Creative", "Transportation", "Agriculture", "Government & Public", "Aerospace", "Telecommunications", "Real Estate"];
 const TYPES = ["Full-time", "Part-time", "Contract", "Internship", "Remote", "Hybrid", "On-site"];
 const LEVELS = ["Entry level", "1-2 years", "3-5 years", "6-10 years", "10+ years", "Executive"];
-const NEARBY_KM = 50;
+const NEARBY_KM = 80;
+/* the same words the app's Constants file uses */
+const ADMIN_EMAIL = "admin@esar.app";
+const COMPANY = { PEND: "PENDING", APPROV: "APPROVED", REJECT: "COMPANY_REJECTED" };
+const APPLY = { SUBMIT: "SUBMITTED", REVIEW: "UNDER_REVIEW", SHORT: "SHORTLISTED", REJECT: "APP_REJECTED", HIRE: "HIRED" };
 const DOCS = [["portraitUrl", "Your photo"], ["resumeUrl", "CV / Resume"], ["idDocumentUrl", "ID document"], ["highestQualificationUrl", "Highest qualification"],
   ["secondaryCertificateUrl", "Secondary certificate"], ["examResultsUrl", "Exam results"], ["professionalLicenseUrl", "Professional licence"], ["extraCertificateUrl", "Extra certificate"]];
 
@@ -19,10 +23,9 @@ const by = (path, child, value) => get(query(R(path), orderByChild(child), equal
   .catch(() => all(path).then(list => list.filter(v => v[child] === value)));
 const one = async path => { const v = (await get(R(path))).val(); return v && { ...v, id: v.id || path.split("/").pop() }; };
 
-/* Statuses are compared loosely, and written the way the records already in the database spell them. */
+/* Statuses are compared loosely so that older records still show. */
 const is = (value, start) => String(value || "").toUpperCase().includes(start);
-const spelled = (list, start, fallback) => list.map(x => x.status).find(v => is(v, start)) || fallback;
-const human = v => String(v || "").replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase()) || "—";
+const human = v => String(v || "").replace(/^(APP|COMPANY)_/, "").replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase()) || "—";
 
 const salary = v => {
   const cur = v.currency || "USD", a = v.salaryMin, b = v.salaryMax;
@@ -44,7 +47,7 @@ async function me() {
   const [a, b, companies] = await Promise.all([one("esar_users/" + uid()).catch(() => null), one("users/" + uid()).catch(() => null), by("esar_companies", "ownerUid", uid())]);
   const rec = { ...(b || {}), ...(a || {}) };
   const company = companies.find(c => c.id === rec.companyId) || companies[0] || null;
-  const admin = [a?.isAdmin, a?.IsAdmin].some(v => v === true || v === "true") || is(a?.role, "ADMIN");
+  const admin = [a?.isAdmin, a?.IsAdmin].some(v => v === true || v === "true") || is(a?.role, "ADMIN") || auth.currentUser.email === ADMIN_EMAIL;
   return { rec, company, admin, name: nameOf(b || {}), email: auth.currentUser.email || "" };
 }
 
@@ -114,14 +117,13 @@ async function vacancy(box, id) {
   const owner = who.company && v.companyId === who.company.id;
   const mine = await by("esar_applications", "employeeUid", uid()).catch(() => []);
   const applied = mine.find(a => a.vacancyId === id);
-  const change = (word, fallback, question) => () => confirm(s(question)) && all("esar_vacancies")
-    .then(list => set(R(`esar_vacancies/${id}/status`), spelled(list, word, fallback))).then(() => { toast(s("Updated")); vacancy(box, id); }).catch(fail);
+  const change = (status, question) => () => confirm(s(question)) && set(R(`esar_vacancies/${id}/status`), status).then(() => { toast(s("Updated")); vacancy(box, id); }).catch(fail);
   const part = (label, text) => h("div", { class: "icard" }, h("small", {}, w(label)), h("p", { class: "pre", dir: "auto" }, text || s("Not stated.")));
   put(box, 
     h("div", { class: "icard job" }, logo(v.companyLogo), h("div", { class: "grow" }, h("a", { href: "#/jobs/c/" + v.companyId }, h("span", {}, v.companyName)), h("strong", {}, v.title),
       h("small", {}, [v.industry, v.jobType, v.experienceLevel].filter(Boolean).join(" • ")), h("small", {}, place(v)), v.address && h("small", {}, v.address), h("b", {}, salary(v)))),
     part("Description", v.description), part("Requirements", v.requirements), part("Benefits", v.benefits),
-    owner ? [button("Mark as filled", change("COMPLET", "COMPLETED", "Mark this job complete?")), button("Remove job", change("DELET", "DELETED", "Remove this job?"), "payout danger")]
+    owner ? [button("Mark as filled", change("COMPLETED", "Mark this job complete?")), button("Remove job", change("DELETED", "Remove this job?"), "payout danger")]
       : applied ? h("a", { class: "payout", href: "#/jobs/a/" + applied.id }, w("You applied. See your application"))
       : is(v.status, "OPEN") ? h("a", { class: "payout", href: "#/jobs/apply/" + id }, w("Apply now"))
       : empty("This job is no longer receiving applications."));
@@ -160,11 +162,10 @@ async function apply(box, id) {
       send.disabled = true;
       try {
         const key = push(R("esar_applications")).key;
-        const known = await all("esar_applications").catch(() => []);
         await set(R("esar_applications/" + key), {
           id: key, vacancyId: id, vacancyTitle: v.title || "", companyId: v.companyId || "", companyName: v.companyName || "", companyLogo: v.companyLogo || "",
           industry: v.industry || "", employeeUid: uid(), ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()])), ...at.read(),
-          ...Object.fromEntries(DOCS.map(([k]) => [k, urls[k] || ""])), status: spelled(known, "SUBMIT", "SUBMITTED"), companyNote: "", createdAt: Date.now()
+          ...Object.fromEntries(DOCS.map(([k]) => [k, urls[k] || ""])), status: APPLY.SUBMIT, companyNote: "", createdAt: Date.now()
         });
         const c = await one("esar_companies/" + v.companyId).catch(() => null);
         if (c?.ownerUid) notify(c.ownerUid, { type: "job", message: `${f.fullName.value.trim()} applied for ${v.title}` });
@@ -207,12 +208,10 @@ async function setup(box) {
       if (!f.name.value.trim()) return toast(s("Company name is required."));
       send.disabled = true;
       try {
-        const key = push(R("esar_companies")).key, known = await all("esar_companies").catch(() => []);
+        const key = push(R("esar_companies")).key;
         await set(R("esar_companies/" + key), { id: key, ownerUid: uid(), ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()])),
-          email: who.email, ...at.read(), logoUrl, registrationDocUrl: "", status: spelled(known, "PEND", "PENDING"), createdAt: Date.now() });
-        /* the role is written the way the app already spells it for other people */
-        const roles = await all("esar_users").then(l => l.map(x => x.role)).catch(() => []);
-        await update(R("esar_users/" + uid()), { uid: uid(), email: who.email, fullName: who.name, companyId: key, role: roles.find(r => is(r, "COMPAN")) || "company" }).catch(() => {});
+          email: who.email, ...at.read(), logoUrl, registrationDocUrl: "", status: COMPANY.PEND, createdAt: Date.now() });
+        await update(R("esar_users/" + uid()), { uid: uid(), email: who.email, fullName: who.name, companyId: key, role: "COMPANY" }).catch(() => {});
         location.hash = "#/jobs/desk";
       } catch (err) { fail(err); send.disabled = false; }
     } }, Object.entries(f).map(([k, el]) => field(names[k], el)), at.nodes, pickLogo, send));
@@ -248,10 +247,10 @@ async function post(box) {
       if (!f.title.value.trim() || !f.description.value.trim()) return toast(s("A title and description are required."));
       send.disabled = true;
       try {
-        const key = push(R("esar_vacancies")).key, known = await all("esar_vacancies").catch(() => []);
+        const key = push(R("esar_vacancies")).key;
         await set(R("esar_vacancies/" + key), { id: key, companyId: c.id, companyName: c.name || "", companyLogo: c.logoUrl || "", industry: c.industry || "",
           ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()])), ...at.read(),
-          status: spelled(known, "OPEN", "OPEN"), applicationCount: 0, createdAt: Date.now(), closesAt: 0 });
+          status: "OPEN", applicationCount: 0, createdAt: Date.now(), closesAt: 0 });
         toast(s("Published")); location.hash = "#/jobs/desk";
       } catch (err) { fail(err); send.disabled = false; }
     } }, Object.entries(f).map(([k, el]) => field(names[k], el)), at.nodes, send));
@@ -268,11 +267,11 @@ async function application(box, id) {
   if (!a || !(boss || who.admin || a.employeeUid === uid())) return put(box, empty("Application not found"));
   const note = area({ rows: 2 });
   note.value = a.companyNote || "";
-  const mark = (word, fallback) => () => all("esar_applications").then(async list => {
-    await update(R("esar_applications/" + id), { status: spelled(list, word, fallback), companyNote: note.value.trim() });
+  const mark = word => async () => { try {
+    await update(R("esar_applications/" + id), { status: APPLY[word], companyNote: note.value.trim() });
     notify(a.employeeUid, { type: "job", message: `${a.companyName} updated your application for ${a.vacancyTitle}` });
     toast(s("Updated")); application(box, id);
-  }).catch(fail);
+  } catch (e) { fail(e); } };
   const rows = [["Present role", a.currentRole], ["Experience", a.experienceLevel], ["Education", a.education], ["Highest qualification", a.highestQualification],
     ["Secondary / high school", a.secondaryEducation], ["Public exam", [a.examBoard, a.examYear].filter(Boolean).join(" ")], ["Results", a.examSummary],
     ["Skills", a.skills], ["Expected salary", a.expectedSalary], ["Availability", a.availability]];
@@ -282,21 +281,21 @@ async function application(box, id) {
     h("div", { class: "icard" }, h("small", {}, w("Application letter")), h("p", { class: "pre", dir: "auto" }, a.coverLetter)),
     h("div", { class: "docs" }, DOCS.filter(([k]) => safe(a[k])).map(([k, label]) => h("a", { href: a[k], target: "_blank", rel: "noopener" }, h("img", { src: a[k], alt: "" }), h("span", {}, w(label))))),
     !boss && a.companyNote ? h("div", { class: "icard" }, h("small", {}, w("Note from the company")), h("p", {}, a.companyNote)) : null,
-    boss ? h("div", { class: "icard form" }, field("Note to the applicant", note), button("Under review", mark("REVIEW", "UNDER_REVIEW"), "solid ghost"),
-      button("Shortlist", mark("SHORT", "SHORTLISTED"), "solid ghost"), button("Hire", mark("HIRE", "HIRED")), button("Decline", mark("REJECT", "REJECTED"), "payout danger")) : null);
+    boss ? h("div", { class: "icard form" }, field("Note to the applicant", note), button("Under review", mark("REVIEW"), "solid ghost"),
+      button("Shortlist", mark("SHORT"), "solid ghost"), button("Hire", mark("HIRE")), button("Decline", mark("REJECT"), "payout danger")) : null);
 }
 
 async function admin(box, tab = "PEND") {
   const who = await me();
   if (!who.admin) return put(box, empty("This page is for the Esar admin."));
   const companies = await all("esar_companies");
-  const set_ = (c, word, fallback) => () => update(R("esar_companies/" + c.id), { status: spelled(companies, word, fallback) })
+  const set_ = (c, word) => () => update(R("esar_companies/" + c.id), { status: COMPANY[word] })
     .then(() => { toast(s("Updated")); admin(box, tab); }).catch(fail);
   const list = companies.filter(c => is(c.status, tab));
   put(box, h("div", { class: "jlinks" }, [["PEND", "Waiting"], ["APPROV", "Approved"]].map(([key, label]) =>
     h("button", { type: "button", class: tab === key ? "on" : "", onclick: () => admin(box, key) }, w(label)))),
     ...(list.length ? list.map(c => h("div", {}, h("a", { href: "#/jobs/c/" + c.id }, companyCard(c)),
-      tab === "PEND" ? h("div", { class: "igrid" }, button("Approve", set_(c, "APPROV", "APPROVED")), button("Decline", set_(c, "REJECT", "REJECTED"), "payout danger")) : null)) : [empty("Nothing here")]));
+      tab === "PEND" ? h("div", { class: "igrid" }, button("Approve", set_(c, "APPROV")), button("Decline", set_(c, "REJECT"), "payout danger")) : null)) : [empty("Nothing here")]));
 }
 
 const PAGES = { "": home, v: vacancy, apply, c: company, setup, desk, post, apps: myApps, a: application, admin };

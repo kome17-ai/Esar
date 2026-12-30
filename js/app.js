@@ -98,23 +98,28 @@ function home() {
     holder.replaceChildren(current);
   }
   fill();
-  const quick = (icon, name, cls) => h("a", { href: "#/create", class: cls }, ico(icon), h("span", {}, w(name)));
+  const quick = (icon, name, href) => h("a", { href }, ico(icon), h("span", {}, name));
+  const round = (icon, label, href, extra) => h("a", { class: "h2-round", href, "aria-label": label, ...extra }, ico(icon));
+  const chats = round("chat", w("Messages"), "#/messages", { "data-tab": "messages" });
+  chats.append(h("i", { class: "badge", hidden: !unread }, String(unread)));
   return [
-    h("div", { class: "hometop" },
-      h("div", { class: "bar1" }, logo(), h("span", { class: "word" }, "ESAR"),
-        h("a", { class: "round", href: "#/market", "aria-label": s("Market") }, ico("store")),
-        h("a", { class: "round", href: "#/notifications", "aria-label": s("Notifications") }, ico("bell")),
-        h("a", { class: "me", href: "#/u/" + uid(), "aria-label": t("profile") }, avatar(photoOf(me), nameOf(me), 46))),
-      search()),
-    h("main", { class: "homemain" },
+    h("div", { class: "h2-top" },
+      h("div", { class: "h2-bar" }, logo(), h("span", { class: "h2-word" }, "ESAR"),
+        round("h2plus", t("post"), "#/create"), round("glass", w("Search"), "#/search"), chats),
+      h("nav", { class: "h2-tabs" }, [["house", w("Home"), "#/", "on"], ["playbox", w("Videos"), "#/videos"], ["broadcast", "Live", "#/live"],
+        ["store", w("Market"), "#/market"], ["bell", w("Alerts"), "#/notifications"], ["h2menu", w("Menu"), "#/settings"]]
+        .map(([icon, name, href, cls]) => h("a", { href, class: cls || "" }, ico(icon), h("span", {}, name))))),
+    h("main", { class: "homemain h2-main" },
+      h("section", { class: "h2-box" },
+        h("div", { class: "h2-say" },
+          h("a", { href: "#/u/" + uid(), "aria-label": t("profile") }, avatar(photoOf(me), nameOf(me), 46)),
+          h("a", { class: "h2-input", href: "#/create" }, w("What's happening in the house?")),
+          h("a", { class: "h2-round", href: "#/create", "aria-label": t("post") }, ico("plane"))),
+        h("div", { class: "h2-row" }, quick("image", w("Photo"), "#/create"), quick("playbox", w("Video"), "#/create"), quick("broadcast", "Live", "#/live"))),
       storiesRow(),
       h("div", { class: "hub" },
         h("a", { href: "#/jobs" }, ico("brief"), h("div", {}, h("b", {}, w("Jobs")), h("small", {}, w("Find work or hire")))),
         h("a", { href: "#/promote", class: "gold" }, ico("megaphone"), h("div", {}, h("b", {}, w("Promote")), h("small", {}, w("Reach more people"))))),
-      h("div", { class: "card quick" },
-        h("div", { class: "qtop" }, avatar(photoOf(me), nameOf(me), 44), h("a", { class: "say", href: "#/create" }, w("What's happening in the house?")),
-          h("a", { class: "pv", href: "#/create" }, ico("image"), w("Photo / Video"))),
-        h("div", { class: "qrow" }, quick("image", "Photo", "g"), quick("video", "Video", "r"), quick("smile", "Feeling", "y"), quick("pin", "Location", "r"))),
       tabs, homeTab === "all" ? sponsored() : null, holder, trend)
   ];
 }
@@ -323,7 +328,7 @@ export function render() {
   else if (a === "post" && b) view = titled(t("post"), feed({ one: b }));
   else if (a === "policy") view = titled(t("privacy"), policy());
   else { page = "home"; view = home(); }
-  const chatting = a === "messages" && b, writing = a === "create" || a === "videos" || a === "live" || a === "market";
+  const chatting = a === "messages" && b, writing = a === "create" || a === "videos" || a === "live" || a === "market" || page === "home";
   root.replaceChildren(...view, ...(chatting || writing ? [] : [nav(page)]), ...(a === "videos" ? [nav(page)] : []));
 }
 

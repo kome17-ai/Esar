@@ -575,3 +575,4 @@ body:has(.vids) .dock{background:#0b0d0f;border-color:#222}body:has(.vids) .dock
 .hub{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}.hub a{display:flex;align-items:center;gap:10px;min-width:0;border-radius:22px;padding:14px 12px;color:#fff;background:linear-gradient(135deg,var(--blue),var(--blue2))}.hub a.gold{background:linear-gradient(135deg,#a86a12,#e0a526)}.hub .ico{width:28px;height:28px}.hub small{display:block;font-size:11px;opacity:.9}
 .adtag{display:inline-flex;align-items:center;gap:6px;margin:0 6px 6px;font-weight:800;color:#9a6a00}.adtag .ico{width:16px;height:16px}
 .pbody .igrid .insbtn{margin:0}
+.pill:has(input){flex:1;min-width:0;padding:2px 6px;border-radius:26px;font-size:inherit;font-weight:400;background:var(--card);color:inherit}

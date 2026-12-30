@@ -2,6 +2,7 @@
 import { R, get, set, push, update, query, orderByChild, equalTo, auth } from "./fb.js";
 import { h, fail, toast, uid, ic, safe, pick, upload, state, nameOf, notify } from "./ui.js";
 import { w, s } from "./words.js";
+import { writer, ask } from "./aihelp.js";
 
 /* replaceChildren that accepts lists and skips empty items */
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(x => x != null && x !== false));
@@ -153,6 +154,7 @@ async function apply(box, id) {
     } }, ic("image"), h("span", {}, w(label)));
     return tile;
   }));
+  const helpers = { coverLetter: writer(f.coverLetter, draft => ask(`Write a job application letter, about 150 words, for the job "${v.title}" at ${v.companyName}. Use only these facts, invent nothing. Name: ${f.fullName.value}. Present role: ${f.currentRole.value}. Education: ${f.education.value}. Skills: ${f.skills.value}. Draft: ${draft}`)) };
   const send = h("button", { class: "payout" }, w("Submit application"));
   put(box, h("div", { class: "icard job" }, logo(v.companyLogo), h("div", { class: "grow" }, h("strong", {}, v.title), h("span", {}, v.companyName))),
     h("form", { class: "icard form", onsubmit: async e => {
@@ -171,7 +173,7 @@ async function apply(box, id) {
         if (c?.ownerUid) notify(c.ownerUid, { type: "job", message: `${f.fullName.value.trim()} applied for ${v.title}` });
         toast(s("Your application has been sent.")); location.hash = "#/jobs/apps";
       } catch (err) { fail(err); send.disabled = false; }
-    } }, Object.entries(f).map(([k, el]) => field(names[k], el)), at.nodes, h("small", { class: "muted" }, w("Documents (pictures)")), docs, send));
+    } }, Object.entries(f).map(([k, el]) => [field(names[k], el), helpers[k]]), at.nodes, h("small", { class: "muted" }, w("Documents (pictures)")), docs, send));
 }
 
 async function company(box, id) {
@@ -201,6 +203,7 @@ async function setup(box) {
     try { pickLogo.disabled = true; logoUrl = (await upload(file, "image")).secure_url; pickLogo.textContent = s("Logo added"); } catch (e) { fail(e); }
     pickLogo.disabled = false;
   }, "solid ghost");
+  const helpers = { description: writer(f.description, draft => ask(`Write a short "about the company" text, at most 500 characters. Company: ${f.name.value}. Industry: ${f.industry.value}. Notes: ${draft}. Do not invent achievements or figures.`)) };
   const send = h("button", { class: "payout" }, w("Send for approval"));
   put(box, h("p", { class: "isub" }, w("Register your company. An admin approves it before you can publish jobs.")),
     h("form", { class: "icard form", onsubmit: async e => {
@@ -214,7 +217,7 @@ async function setup(box) {
         await update(R("esar_users/" + uid()), { uid: uid(), email: who.email, fullName: who.name, companyId: key, role: "COMPANY" }).catch(() => {});
         location.hash = "#/jobs/desk";
       } catch (err) { fail(err); send.disabled = false; }
-    } }, Object.entries(f).map(([k, el]) => field(names[k], el)), at.nodes, pickLogo, send));
+    } }, Object.entries(f).map(([k, el]) => [field(names[k], el), helpers[k]]), at.nodes, pickLogo, send));
 }
 
 async function desk(box, tab = "apps") {
@@ -241,6 +244,8 @@ async function post(box) {
   const names = { title: "Job title", jobType: "Job type", experienceLevel: "Experience", salaryMin: "Salary from", salaryMax: "Salary to", currency: "Currency",
     description: "Description", requirements: "Requirements", benefits: "Benefits" };
   const at = where(c), send = h("button", { class: "payout" }, w("Publish job"));
+  const help = (key, what) => writer(f[key], draft => ask(`Write the ${what} of a job advert. Job: ${f.title.value}. Type: ${f.jobType.value}. Experience: ${f.experienceLevel.value}. Industry: ${c.industry}. Notes: ${draft}. Do not invent salary or benefits that are not in the notes.`));
+  const helpers = { description: help("description", "description"), requirements: help("requirements", "requirements") };
   put(box, h("p", { class: "isub" }, w("Filed under"), " " + c.industry),
     h("form", { class: "icard form", onsubmit: async e => {
       e.preventDefault();
@@ -253,7 +258,7 @@ async function post(box) {
           status: "OPEN", applicationCount: 0, createdAt: Date.now(), closesAt: 0 });
         toast(s("Published")); location.hash = "#/jobs/desk";
       } catch (err) { fail(err); send.disabled = false; }
-    } }, Object.entries(f).map(([k, el]) => field(names[k], el)), at.nodes, send));
+    } }, Object.entries(f).map(([k, el]) => [field(names[k], el), helpers[k]]), at.nodes, send));
 }
 
 async function myApps(box) {

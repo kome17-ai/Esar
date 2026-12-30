@@ -4,6 +4,7 @@ import { h, safe, fail, toast, user, nameOf, photoOf, avatar, ago, pick, upload,
 import { w, s } from "./words.js";
 import { feed, media, commentBox } from "./posts.js";
 import { deliver } from "./chat.js";
+import { writer, ask, allowed } from "./aihelp.js";
 
 const DAY = 86400000;
 const empty = text => h("p", { class: "muted center pad" }, text);
@@ -123,7 +124,7 @@ export function newGroup() {
       await set(R(`groupMembers/${node.key}/${uid()}`), { role: "admin", time: Date.now() });
       location.hash = "#/g/" + node.key;
     } catch (err) { btn.disabled = false; fail(err); }
-  } }, name, about, photo, h("label", { class: "srow" }, h("span", { class: "grow" }, w("Admin must approve posts")), approval), btn);
+  } }, name, about, writer(about, idea => ask(`Write a group description, at most 300 characters. Group name: ${name.value}. Notes: ${idea}`)), photo, h("label", { class: "srow" }, h("span", { class: "grow" }, w("Admin must approve posts")), approval), btn);
 }
 
 const sheet = (...content) => {
@@ -190,6 +191,7 @@ function groupComposer(g, admin) {
     const body = text.value.trim();
     if (!body && !file) return;
     btn.disabled = true;
+    if (!(await allowed(body))) { btn.disabled = false; return; }
     try {
       const me = state.me || {};
       const post = { authorUid: uid(), authorName: nameOf(me), photo: photoOf(me), text: body, time: Date.now(), mediaType: "none", mediaUrl: "" };
@@ -207,7 +209,7 @@ function groupComposer(g, admin) {
       if (wait) { toast(s("Sent. An admin must approve it first.")); notify(g.ownerUid, { type: "group", message: `${nameOf(me)} has a post waiting in ${g.name}` }); }
     } catch (err) { if (err.message === "too big") toast(s("The file is too big")); else fail(err); }
     btn.disabled = false;
-  } }, text, chosen, h("div", { class: "row between" }, attach, btn));
+  } }, text, writer(text, idea => ask(`Write a short social media post for the group "${g.name}" (${g.about || ""}). Idea or draft: ${idea || "a friendly post that starts a conversation"}`)), chosen, h("div", { class: "row between" }, attach, btn));
 }
 
 export function groupPage(gid) {
@@ -329,6 +331,7 @@ function addStatus() {
   };
   const text = h("textarea", { rows: 3, maxlength: 250, dir: "auto", placeholder: s("Type a status") });
   const close = sheet(h("h3", {}, w("Add status")), h("button", { type: "button", class: "solid", onclick: sendFile }, w("Photo / Video")), text,
+    writer(text, idea => ask(`Write a short status, at most 200 characters. Idea: ${idea || "something positive about today"}`)),
     h("button", { type: "button", class: "solid ghost", onclick: () => { const t = text.value.trim(); if (!t) return toast(s("Type a status")); close(); save({ type: "text", text: t }).catch(fail); } }, w("Share text")));
 }
 

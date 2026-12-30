@@ -3,6 +3,7 @@ import { R, get, set, push } from "./fb.js";
 import { h, safe, fail, toast, user, nameOf, avatar, pick, upload, ic, state, uid } from "./ui.js";
 import { w, s } from "./words.js";
 import { deliver } from "./chat.js";
+import { writer, ask } from "./aihelp.js";
 
 export const CATEGORIES = ["Phones", "Electronics", "Fashion", "Shoes", "Beauty", "Home", "Food", "Farming", "Vehicles", "Building", "Machinery", "Kids", "Sports", "Services", "Other"];
 
@@ -213,6 +214,7 @@ function sell(data) {
   const field = (label, props) => { const el = h(props.rows ? "textarea" : "input", props); return [h("label", {}, h("span", {}, w(label)), el), el]; };
   const [f1, title] = field("Product name", { maxlength: 140 });
   const [f2, description] = field("Description", { rows: 4, maxlength: 2500 });
+  const helpSell = writer(description, notes => ask(`Write an honest marketplace product description, at most 600 characters. Product: ${title.value}. Notes from the seller: ${notes}. Do not invent specifications, prices or guarantees.`));
   const [f3, price] = field("Price (FCFA)", { type: "number", min: 1, inputmode: "numeric" });
   const [f4, stock] = field("Quantity in stock", { type: "number", min: 1, value: 1 });
   const [f5, moq] = field("Minimum order", { type: "number", min: 1, value: 1 });
@@ -245,7 +247,7 @@ function sell(data) {
       cache = null;
       location.hash = "#/market/p/" + node.key;
     } catch (err) { publish.disabled = false; fail(err); }
-  } }, add, previews, f1, f2, f7, f8, f3, f4, f5,
+  } }, add, previews, f1, f2, helpSell, f7, f8, f3, f4, f5,
     h("b", {}, w("Bulk prices (optional)")), tiers.map(t => h("div", { class: "mpair" }, t.min, t.price)), f6, publish)];
 }
 

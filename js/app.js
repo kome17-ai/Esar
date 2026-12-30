@@ -18,6 +18,8 @@ import { videos } from "./videos.js";
 import { liveList, liveRoom } from "./live.js";
 import { pushStart, pushStop } from "./webpush.js";
 import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
+import { assistant, aiCall } from "./assistant.js";
+import { writer, aiBio } from "./aihelp.js";
 
 document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }));
 const root = document.getElementById("app");
@@ -118,6 +120,7 @@ function home() {
         h("div", { class: "h2-row" }, quick("image", w("Photo"), "#/create"), quick("playbox", w("Video"), "#/create"), quick("broadcast", "Live", "#/live"))),
       storiesRow(),
       h("div", { class: "hub" },
+        h("a", { href: "#/ai", class: "ai-hub" }, ico("ai-spark"), h("div", {}, h("b", {}, "ESAR AI"), h("small", {}, w("Ask, write, translate or call")))),
         h("a", { href: "#/jobs" }, ico("brief"), h("div", {}, h("b", {}, w("Jobs")), h("small", {}, w("Find work or hire")))),
         h("a", { href: "#/promote", class: "gold" }, ico("megaphone"), h("div", {}, h("b", {}, w("Promote")), h("small", {}, w("Reach more people"))))),
       tabs, homeTab === "all" ? sponsored() : null, holder, trend)
@@ -178,7 +181,7 @@ function profile(id) {
         if (v.replace(/[^\p{L}\p{N}]/gu, "").length < 3) return toast(t("e_name"));
         editing = false;
         update(R("users/" + uid()), { fullname: v, profileName: v, bio: b.value.trim(), description: b.value.trim(), location: l.value.trim() }).catch(fail);
-      } }, n, b, l, h("div", { class: "row" }, h("button", { class: "btn" }, t("done")), h("button", { type: "button", class: "btn ghost", onclick: () => { editing = false; draw(); } }, t("cancel"))));
+      } }, n, b, writer(b, (about, tone) => aiBio(n.value, about, tone), { label: "Write bio with AI", tones: true }), l, h("div", { class: "row" }, h("button", { class: "btn" }, t("done")), h("button", { type: "button", class: "btn ghost", onclick: () => { editing = false; draw(); } }, t("cancel"))));
     }
     const stat = (value, text) => h("div", {}, value, h("span", {}, text));
     const tabBtn = (key, text) => h("button", { type: "button", class: tab === key ? "on" : "", onclick: () => show(key) }, text);
@@ -228,7 +231,7 @@ function settings() {
     group(w("Security"), rowLink("#/settings/security", "🔒", w("Password and security"))),
     group(w("Privacy"), rowLink("#/settings/privacy", "🛡️", w("Privacy")), rowLink("#/settings/blocked", "🚫", w("Blocked accounts")),
       h("label", { class: "srow" }, h("span", { class: "dot" }, "🌐"), h("span", { class: "grow" }, t("language")), langSelect())),
-    group(w("Grow and work"), rowLink("#/insights", ico("bars"), w("Insights")), rowLink("#/promote", ico("megaphone"), w("Promotion")), rowLink("#/jobs", ico("brief"), w("Jobs"))),
+    group(w("Grow and work"), rowLink("#/ai", ico("ai-spark"), "ESAR AI"), rowLink("#/insights", ico("bars"), w("Insights")), rowLink("#/promote", ico("megaphone"), w("Promotion")), rowLink("#/jobs", ico("brief"), w("Jobs"))),
     group(w("Notifications"), rowLink("#/notifications", "🔔", w("Notifications"))),
     group(w("Preferences"), rowLink("#/settings/feed", "📰", w("Feed preferences")), rowLink("#/settings/appearance", "◐", w("Appearance")), rowLink("#/saved", "★", t("saved"))),
     group(w("Help & information"), rowLink("#/settings/help", "?", w("Help and support")), rowLink("#/settings/about", "ⓘ", w("About Esar"))),
@@ -320,6 +323,8 @@ export function render() {
   else if (a === "videos") { page = "videos"; view = [h("main", { class: "watching" }, videos())]; }
   else if (a === "live") { page = "live"; view = [h("main", { class: "watching" }, b ? liveRoom(b) : liveList())]; }
   else if (a === "market") { page = "market"; view = [h("main", { class: "watching" }, market(b, c))]; }
+  else if (a === "ai") view = [assistant()];
+  else if (a === "aicall") view = [aiCall()];
   else if (a === "insights") view = titled(w("Insights"), insights());
   else if (a === "promote") view = titled(w("Promotion"), promote(b));
   else if (a === "jobs") view = titled(w({ v: "Job", apply: "Apply", c: "Company", setup: "Your company", desk: "My company", post: "Post a job", apps: "My applications", a: "Application", admin: "Admin" }[b] || "Jobs"), jobs(b, c));
@@ -328,7 +333,7 @@ export function render() {
   else if (a === "post" && b) view = titled(t("post"), feed({ one: b }));
   else if (a === "policy") view = titled(t("privacy"), policy());
   else { page = "home"; view = home(); }
-  const chatting = a === "messages" && b, writing = a === "create" || a === "videos" || a === "live" || a === "market" || page === "home";
+  const chatting = a === "messages" && b, writing = a === "create" || a === "videos" || a === "live" || a === "market" || page === "home" || a === "ai" || a === "aicall";
   root.replaceChildren(...view, ...(chatting || writing ? [] : [nav(page)]), ...(a === "videos" ? [nav(page)] : []));
 }
 

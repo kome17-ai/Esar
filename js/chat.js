@@ -7,6 +7,7 @@ import { w, s as str } from "./words.js";
 import { lightbox } from "./posts.js";
 import { player, recorder, stopPlaying } from "./voice.js";
 import { startCall } from "./calls.js";
+import { aiReplies } from "./aihelp.js";
 
 const chatId = (a, b) => a < b ? `${a}_${b}` : `${b}_${a}`;
 
@@ -188,6 +189,25 @@ function thread(pane, other) {
   const callBtn = (video, label, icon) => h("button", { type: "button", class: "icon", "aria-label": str(label), onclick: () => startCall(other, video) }, ic(icon));
   const log = h("div", { class: "log" }), players = new Map();
   const replyBar = h("div", { class: "replybar", hidden: true });
+  /* smart replies: the last messages are sent to ESAR AI only when the button is tapped */
+  const suggest = h("div", { class: "ai-suggest", hidden: true });
+  let suggestedFor = "";
+  const offer = () => {
+    const last = rows.at(-1), show = !!last && last.senderId === other && !last.deleted && !!last.text;
+    suggest.hidden = !show;
+    if (!show || suggestedFor === last.key) return;
+    suggestedFor = last.key;
+    const button = h("button", { type: "button", onclick: async () => {
+      button.disabled = true;
+      try {
+        const items = await aiReplies(rows.filter(m => m.text && !m.deleted).slice(-8).map(m => ({ mine: m.senderId === uid(), text: m.text })));
+        if (suggestedFor !== last.key) return;
+        if (!items.length) { button.disabled = false; return; }
+        suggest.replaceChildren(...items.map(text => h("button", { type: "button", dir: "auto", onclick: () => { input.value = text; input.dispatchEvent(new Event("input", { bubbles: true })); input.focus(); } }, text)));
+      } catch (e) { toast(e.message); button.disabled = false; }
+    } }, ic("ai-spark"), w("Suggest replies"));
+    suggest.replaceChildren(button);
+  };
   const who = sender => sender === uid() ? w("You") : otherName;
 
   const stopReply = () => { replying = null; replyBar.hidden = true; };
@@ -290,6 +310,7 @@ function thread(pane, other) {
       els.push(el);
     }
     log.replaceChildren(h("div", { class: "private" }, ic("lock"), h("span", {}, w("Private chat between you and"), " " + (otherName || "…") + ". ", w("Other Esar users can't open it."))), ...els);
+    offer();
     log.scrollTop = toEnd ? log.scrollHeight : top;
   }
 
@@ -331,7 +352,7 @@ function thread(pane, other) {
 
   const sendBtn = h("button", { class: "icon send", "aria-label": t("send") }, ic("plane"));
   let mic;
-  pane.append(h("header", {}, h("a", { class: "icon back", href: "#/messages", "aria-label": "back" }, ic("back")), pic, h("div", { class: "grow" }, name, state_), callBtn(true, "Video call", "video"), callBtn(false, "Voice call", "phone"), tbtn), log, replyBar,
+  pane.append(h("header", {}, h("a", { class: "icon back", href: "#/messages", "aria-label": "back" }, ic("back")), pic, h("div", { class: "grow" }, name, state_), callBtn(true, "Video call", "video"), callBtn(false, "Voice call", "phone"), tbtn), log, suggest, replyBar,
     h("form", { class: "cform", onsubmit: e => {
       e.preventDefault();
       const text = input.value.trim();

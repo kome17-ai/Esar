@@ -4,6 +4,7 @@ import { t } from "./i18n.js";
 import { tr } from "./translate.js";
 import { w, s } from "./words.js";
 import { feedPrefs } from "./prefs.js";
+import { writer, aiCaption, allowed } from "./aihelp.js";
 
 export const REACTIONS = ["😂", "🙆", "❤️", "🔥", "✨"];
 export const FEELINGS = { happy: "😊", sad: "😢", excited: "🤩", loved: "🥰", blessed: "🙏", angry: "😠" };
@@ -130,6 +131,7 @@ function composeComment(path, onSent, placeholder) {
     const text = input.value.trim();
     if (!text && !file) return;
     send.disabled = true;
+    if (!(await allowed(text))) { send.disabled = false; return; }
     try {
       const imageUrl = file ? (await upload(file, "image")).secure_url : "";
       const me = await myself();
@@ -263,6 +265,7 @@ export function composer() {
     const body = text.value.trim();
     if (sending || (!body && !files().length)) return;
     sending = true; ready(); btn.textContent = t("uploading");
+    if (!(await allowed(body))) { sending = false; btn.textContent = t("post"); ready(); return; }
     try {
       const me = await myself(), id = push(R("posts")).key, name = nameOf(me), photo = photoOf(me);
       const post = {
@@ -293,7 +296,7 @@ export function composer() {
   } },
     h("header", { class: "createbar" }, h("a", { href: "#/" }, t("cancel")), h("h1", {}, w("Create post")), btn),
     h("div", { class: "author" }, h("span", { class: "ring2" }, avatar(photoOf(me), nameOf(me), 56)), h("div", {}, h("b", {}, nameOf(me)), h("span", { class: "everyone" }, w("Everyone")))),
-    h("div", { class: "writebox" }, text, preview), chosen, where,
+    h("div", { class: "writebox" }, text, preview), writer(text, aiCaption, { label: "Write caption with AI", tones: true }), chosen, where,
     h("h3", { class: "muted" }, w("Add to your post")),
     h("div", { class: "tiles" },
       tile("image", t("photo").split("/")[0], async () => { const got = await pick("image/*", true); if (got.length) { video = null; photos = photos.concat(got).slice(0, 10); draw(); } }),

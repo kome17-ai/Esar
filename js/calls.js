@@ -2,6 +2,7 @@
 import { auth, R, get, set, push, update, remove, onValue, query, orderByChild, equalTo, limitToLast } from "./fb.js";
 import { h, toast, user, nameOf, photoOf, avatar, notify, state, uid, ic } from "./ui.js";
 import { w, s } from "./words.js";
+import { fxRoom, fxSheet } from "./fx.js";
 
 export const LIVEKIT_URL = "wss://esarlive-4kuk3n9u.livekit.cloud";
 const TOKEN_URL = "https://esar-notify-server.onrender.com/livekit/token";
@@ -68,6 +69,11 @@ const named = (text, button, cls = "") => h("span", { class: "named " + cls }, b
 
 const camera = c => c.room?.localParticipant.getTrackPublication(window.LivekitClient.Track.Source.Camera)?.videoTrack;
 function showSelf(c) {
+  if (c.fx?.video) {
+    c.local.hidden = !c.camOn;
+    if (c.local.firstChild !== c.fx.video.view) c.local.replaceChildren(c.fx.video.view);
+    return;
+  }
   const t = c.camOn && camera(c);
   c.local.hidden = !t;
   if (!t) return;
@@ -104,10 +110,15 @@ function controls(c) {
   };
   c.bar.replaceChildren(
     button("Speaker", "speaker", "volume", () => speaker(c), false, c.live),
-    button("Video", "camera", c.camOn ? "video" : "videooff", async () => { const on = !c.camOn; await me().setCameraEnabled(on); c.camOn = on; showSelf(c); }, c.video ? !c.camOn : c.camOn, c.live),
-    button("Mute", "mute", c.muted ? "mute" : "micro", async () => { c.muted = !c.muted; await c.room?.localParticipant.setMicrophoneEnabled(!c.muted); }, c.muted),
-    button("Flip", "switch camera", "flip", async () => { c.front = !c.front; await camera(c)?.restartTrack({ facingMode: c.front ? "user" : "environment" }); showSelf(c); }, false, c.live && c.camOn),
+    button("Video", "camera", c.camOn ? "video" : "videooff", async () => { const on = !c.camOn; await c.fx.cameraOn(on); c.camOn = on; showSelf(c); }, c.video ? !c.camOn : c.camOn, c.live),
+    button("Mute", "mute", c.muted ? "mute" : "micro", async () => { c.muted = !c.muted; if (c.room) await c.fx.mute(c.muted); }, c.muted),
+    button("Flip", "switch camera", "flip", async () => {
+      c.front = !c.front;
+      if (c.fx.video) await c.fx.video.flip(); else await camera(c)?.restartTrack({ facingMode: c.front ? "user" : "environment" });
+      showSelf(c);
+    }, false, c.live && c.camOn),
     button("Share", "share screen", "screen", async () => { const on = !c.sharing; await me().setScreenShareEnabled(on); c.sharing = on; }, c.sharing, c.live, "share"),
+    button(c.video ? "Effects" : "Voice", "effects", "fxwand", () => fxSheet(c.fx, { video: c.video || c.camOn, host: c.el }), false, c.live, "fxbtn"),
     named("End", round("end call", "hang", () => hangUp(c, c.caller && !c.room ? "cancelled" : "ended"), "red")));
 }
 
@@ -115,6 +126,7 @@ function finish(c, message) {
   if (c.done) return;
   c.done = true;
   clearTimeout(c.timer); clearInterval(c.clock); c.quiet?.(); c.off?.();
+  c.fx?.stop();
   c.room?.disconnect();
   c.el.remove();
   if (call === c) call = null;
@@ -147,6 +159,7 @@ async function join(c, token) {
     const tick = () => { const n = Math.floor((Date.now() - from) / 1000); c.status.textContent = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
     tick(); c.clock = setInterval(tick, 1000);
   };
+  c.fx = fxRoom(() => c.room, { front: () => c.front, onVideo: () => showSelf(c) });
   room.on(LK.RoomEvent.TrackSubscribed, track => {
     if (track.kind === "video") { c.videos.push(track); showRemote(c); }
     else c.el.append(track.attach());

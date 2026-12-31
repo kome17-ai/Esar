@@ -667,3 +667,25 @@ body:has(.vids) .dock{background:#0b0d0f;border-color:#222}body:has(.vids) .dock
 .ai-suggest button{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:30px;padding:7px 13px;font-size:13px;font-weight:600}
 .ai-suggest .ico{width:15px;height:15px;color:var(--blue2)}
 .hub a.ai-hub{grid-column:1/-1}
+
+/* live and call effects */
+.ico.fxwand{--i:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 11-11M14 6l4 4M7 3v4M5 5h4M19 14v4M17 16h4M19 3v2M18 4h2"/></svg>')}
+.fx-view{display:block;width:100%}.vtile .fx-view{position:absolute;inset:0;height:100%;object-fit:cover}
+.fx-sheet{position:absolute;left:0;right:0;bottom:0;z-index:8;background:#10161df2;border-radius:24px 24px 0 0;padding:10px 0 calc(14px + env(safe-area-inset-bottom));color:#fff;max-width:560px;margin:0 auto;text-shadow:none}
+.fx-sheet header{display:flex;align-items:center;gap:8px;padding:0 12px 10px}
+.fx-sheet nav{display:flex;gap:6px;flex:1}
+.fx-sheet nav button{padding:8px 16px;border-radius:20px;background:#ffffff14;color:#fff;font-weight:700;font-size:14px}
+.fx-sheet nav button.on{background:#fff;color:#10161d}
+.fx-sheet header>button{width:36px;height:36px;border-radius:50%;background:#ffffff14;color:#fff;display:grid;place-items:center}
+.fx-list{display:flex;gap:12px;overflow-x:auto;padding:4px 14px}
+.fx-list.busy{opacity:.55;pointer-events:none}
+.fx-list button{flex:none;width:72px;display:flex;flex-direction:column;align-items:center;gap:6px;background:none;color:#fff;padding:0}
+.fx-list i{position:relative;width:64px;height:64px;border-radius:50%;border:3px solid #ffffff1f;background:#222c36;display:grid;place-items:center;font-style:normal}
+.fx-list i canvas{width:100%;height:100%;border-radius:50%}
+.fx-list button.on i{border-color:#19e3ff}
+.fx-list button.own i{border-color:#f5c542}.fx-list button.own.on i{border-color:#19e3ff}
+.fx-list em{position:absolute;bottom:-6px;font-style:normal;font-size:8px;font-weight:800;background:#f5c542;color:#231a00;border-radius:6px;padding:1px 5px}
+.fx-list small{font-size:11px;line-height:1.2;text-align:center}
+.fx-mic .ico{width:28px;height:28px}
+.callbar .fxbtn .cbtn{background:linear-gradient(135deg,#1463ff,#9b4dff)}
+.callscreen.seeing .callbar{flex-wrap:wrap}

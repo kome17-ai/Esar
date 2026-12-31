@@ -4,6 +4,7 @@ import { onDisconnect } from "https://www.gstatic.com/firebasejs/13.5.1/firebase
 import { h, safe, toast, fail, user, nameOf, photoOf, avatar, state, uid, ic } from "./ui.js";
 import { w, s } from "./words.js";
 import { LIVEKIT_URL, loadSdk } from "./calls.js";
+import { fxRoom, fxSheet } from "./fx.js";
 
 const TOKEN_URL = "https://esar-notify-server.onrender.com/livekit/token";
 const MAX_AGE = 12 * 3600 * 1000;
@@ -98,7 +99,7 @@ export function liveRoom(id) {
   let room = null, host = false, me = null, myName = "Guest", gone = false, asked = false, onStage = false, over = false;
   const stats = { totalReactions: 0, totalComments: 0, totalViews: 1, peakViewers: 1, viewerCount: 1 };
   const tiles = new Map(), pending = new Map(), offs = [];
-  let saveTimer = null;
+  let saveTimer = null, fx = null;
 
   /* only the host writes the numbers, at most once a second */
   const save = () => { if (host && !over && !saveTimer) saveTimer = setTimeout(() => { saveTimer = null; if (!over) update(R("esarLives/" + id), stats).catch(() => {}); }, 1000); };
@@ -151,13 +152,30 @@ export function liveRoom(id) {
     } catch { toast(s("Allow the camera and microphone to go live")); return false; }
     onStage = true; ask.hidden = true;
     const camera = () => lp.getTrackPublication(LK.Track.Source.Camera)?.videoTrack;
-    const show = () => { const t = camera(); if (t) tile("local", myName + " (" + s("You") + ")", t, front); };
     let muted = false, camOff = false, front = true;
+    /* with effects on, my tile shows the drawn picture instead of the plain camera */
+    const show = () => {
+      if (camOff) return;
+      if (!fx?.video) { const t = camera(); if (t) tile("local", myName + " (" + s("You") + ")", t, front); return; }
+      let el = tiles.get("local");
+      if (el?.firstChild !== fx.video.view) {
+        drop("local");
+        el = h("div", { class: "vtile" }, fx.video.view, h("span", {}, myName + " (" + s("You") + ")"));
+        tiles.set("local", el); stage.append(el); layout();
+      }
+    };
+    fx?.stop();
+    fx = fxRoom(() => room, { front: () => front, onVideo: () => { drop("local"); show(); } });
     const tool = (icon, label, fn) => h("button", { type: "button", "aria-label": label, onclick: fn }, ic(icon));
-    const mic = tool("micro", "mute", async () => { muted = !muted; mic.replaceChildren(ic(muted ? "mute" : "micro")); await lp.setMicrophoneEnabled(!muted).catch(() => {}); });
-    const cam = tool("video", "camera", async () => { camOff = !camOff; cam.replaceChildren(ic(camOff ? "videooff" : "video")); await lp.setCameraEnabled(!camOff).catch(() => {}); if (camOff) drop("local"); else show(); });
-    const flip = tool("flip", "switch camera", async () => { front = !front; await camera()?.restartTrack({ facingMode: front ? "user" : "environment" }).catch(() => {}); show(); });
-    tools.replaceChildren(mic, cam, flip);
+    const mic = tool("micro", "mute", async () => { muted = !muted; mic.replaceChildren(ic(muted ? "mute" : "micro")); await fx.mute(muted).catch(() => {}); });
+    const cam = tool("video", "camera", async () => { camOff = !camOff; cam.replaceChildren(ic(camOff ? "videooff" : "video")); await fx.cameraOn(!camOff).catch(() => {}); if (camOff) drop("local"); else show(); });
+    const flip = tool("flip", "switch camera", async () => {
+      front = !front;
+      await (fx.video ? fx.video.flip() : camera()?.restartTrack({ facingMode: front ? "user" : "environment" }))?.catch(() => { front = !front; });
+      show();
+    });
+    const magic = tool("fxwand", "effects", () => fxSheet(fx, { host: box }));
+    tools.replaceChildren(magic, mic, cam, flip);
     show();
     return true;
   }
@@ -173,6 +191,7 @@ export function liveRoom(id) {
   function shut() {
     clearTimeout(saveTimer);
     offs.splice(0).forEach(off => off());
+    fx?.stop(); fx = null;
     room?.disconnect(); room = null;
   }
   function finished() {

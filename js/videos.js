@@ -1,3 +1,4 @@
+import { giftSheet } from "./wallet.js";
 /* EsarVid: every video posted in Esar, one per screen, as in the app. */
 import { R, get, set, onValue, runTransaction } from "./fb.js";
 import { h, safe, toast, fail, user, nameOf, realName, photoOf, avatar, notify, state, uid, ic } from "./ui.js";
@@ -102,6 +103,7 @@ function slide(x, play) {
         set(R(`users/${uid()}/savedPosts/${x.id}`), saved ? null : true).catch(fail);
         paint();
       }, "save" + (saved ? " on" : "")));
+    if (x.post && x.owner && x.owner !== uid()) buttons.push(act("gift", s("Gift"), "", () => giftSheet({ postId: x.id }), "gift"));
     rail.replaceChildren(...(owner ? [owner] : []), ...buttons, act("share", t("share"), short(Number(x.p.shares ?? x.p.shareCount) || 0), share), disc);
   };
   paint();

@@ -3,6 +3,7 @@ import { R, get, set, push, update, remove } from "./fb.js";
 import { h, safe, toast, fail, user, nameOf, photoOf, avatar, pick, upload, state, uid, ic } from "./ui.js";
 import { w, s } from "./words.js";
 import { feed } from "./posts.js";
+import { api } from "./api.js";
 
 const val = async path => (await get(R(path))).val() || {};
 const clock = n => `${Math.floor((n || 0) / 60)}:${String(Math.round(n || 0) % 60).padStart(2, "0")}`;
@@ -43,6 +44,39 @@ export function songRow(song, ...right) {
     right);
 }
 
+/* ---------- stolen songs ---------- */
+const amAdmin = () => api("/music/admin").then(x => !!x.admin).catch(() => false);
+const explain = e => toast(s(e.message === "admin_only" ? "Only the Esar admin can do this" : e.message === "too_many_requests" ? "Wait a moment and try again" : "The server could not do that. Try again."));
+function report(songId) {
+  const why = prompt(s("Why are you reporting this song? For example: it is my song."));
+  if (why === null) return;
+  api("/music/report", { songId, reason: why }).then(() => toast(s("Thank you. We will check this song."))).catch(explain);
+}
+async function takeDown(song, button, done) {
+  if (!confirm(s("Remove this song from Esar and from every video that uses it?") + "\n\n" + song.title + " - " + song.artist)) return;
+  button.disabled = true;
+  try {
+    const r = await api("/music/remove", { songId: song.id });
+    alert(s("Song removed. Videos fixed:") + " " + r.posts + (r.file === "deleted" ? "" : "\n" + s("Delete the audio file yourself in Cloudinary:") + " " + r.publicId));
+    done();
+  } catch (e) { explain(e); button.disabled = false; }
+}
+/* the admin's list of reported songs; stays empty for everyone else */
+function reported() {
+  const box = h("div", {});
+  const draw = async () => {
+    if (!await amAdmin()) return;
+    const { reports = [] } = await api("/music/reports");
+    box.replaceChildren(...(reports.length ? [h("h3", { class: "muted" }, w("Reported songs")), h("div", { class: "sgroup" }, reports.map(r => h("div", { class: "mu-report" },
+      h("a", { href: "#/music/song/" + r.songId }, h("b", { dir: "auto" }, r.title + " - " + r.artist), h("small", {}, r.count + " ", w("reports"))),
+      r.reasons.map(x => h("p", { dir: "auto" }, x)),
+      h("div", { class: "mu-actions" }, h("button", { type: "button", class: "mu-danger", onclick: e => takeDown({ id: r.songId, title: r.title, artist: r.artist }, e.currentTarget, draw) }, w("Remove song")),
+        h("button", { type: "button", class: "tg-follow on", onclick: () => api("/music/dismiss", { songId: r.songId }).then(draw).catch(explain) }, w("Keep it"))))))] : []));
+  };
+  draw().catch(e => console.warn(e));
+  return box;
+}
+
 /* ---------- pages ---------- */
 function home() {
   const list = h("div", { class: "sgroup" }, h("p", { class: "muted center pad" }, s("Loading…")));
@@ -52,7 +86,7 @@ function home() {
   } });
   songList().then(songs => list.replaceChildren(...(songs.length ? songs.map(x => songRow(x, h("button", { type: "button", class: "tg-follow", onclick: () => useSound(x) }, w("Use"))))
     : [h("p", { class: "muted center pad" }, w("No songs yet. Artists, be the first to upload."))]))).catch(e => { list.replaceChildren(); fail(e); });
-  return [h("a", { class: "mu-hero", href: "#/music/studio" }, ic("micro"), h("div", {}, h("b", {}, w("Are you a musician?")), h("small", {}, w("Open your artist account and upload your songs")))), find, list];
+  return [h("a", { class: "mu-hero", href: "#/music/studio" }, ic("micro"), h("div", {}, h("b", {}, w("Are you a musician?")), h("small", {}, w("Open your artist account and upload your songs")))), reported(), find, list];
 }
 
 function songPage(id) {
@@ -63,6 +97,10 @@ function songPage(id) {
     head.replaceChildren(h("div", { class: "sgroup" }, songRow(song)),
       h("div", { class: "mu-actions" }, h("button", { type: "button", class: "tg-follow", onclick: () => useSound(song) }, w("Use this sound")),
         h("a", { class: "tg-follow on", href: "#/music/artist/" + song.artistId }, w("Artist page"))));
+    const rights = h("div", { class: "mu-rights" });
+    if (song.ownerUid !== uid()) rights.append(h("button", { type: "button", class: "mu-link", onclick: () => report(id) }, w("Report song")));
+    head.append(rights);
+    amAdmin().then(yes => yes && rights.append(h("button", { type: "button", class: "mu-danger", onclick: e => takeDown(song, e.currentTarget, () => location.hash = "#/music") }, w("Remove song"))));
     posts.replaceChildren(feed({ sound: id }));
   }).catch(fail);
   return [head, posts];

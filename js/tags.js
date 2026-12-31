@@ -3,6 +3,7 @@ import { R, get, set, query, orderByKey, limitToLast } from "./fb.js";
 import { h, safe, fail, user, nameOf, photoOf, avatar, state, uid, ic } from "./ui.js";
 import { w, s } from "./words.js";
 
+const LINK = /(?:https?:\/\/|www\.)[^\s<>"']*[^\s<>"'.,!?;:)\]]/gi;
 const TAG = /(^|[^\p{L}\p{M}\p{N}_&\/#])#([\p{L}\p{M}\p{N}_]{2,40})/gu;
 export const words = p => p.post_text || p.description_en || p.title_en || p.description || p.text || p.title || "";
 export const tagsOf = text => [...new Set([...String(text || "").matchAll(TAG)].map(m => m[2].toLowerCase()))];
@@ -16,14 +17,19 @@ export function linkify(box) {
   const run = () => {
     watch.disconnect();
     const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), nodes = [];
-    while (walk.nextNode()) if (!walk.currentNode.parentElement.closest("a,button") && walk.currentNode.data.includes("#")) nodes.push(walk.currentNode);
+    while (walk.nextNode()) if (!walk.currentNode.parentElement.closest("a,button") && /#|https?:|www\./i.test(walk.currentNode.data)) nodes.push(walk.currentNode);
     for (const node of nodes) {
       const text = node.data, parts = [];
       let at = 0;
+      const found = [...text.matchAll(LINK)].map(m => ({ start: m.index, text: m[0], url: /^www\./i.test(m[0]) ? "https://" + m[0] : m[0] }));
       for (const m of text.matchAll(TAG)) {
         const start = m.index + m[1].length;
-        parts.push(text.slice(at, start), h("a", { class: "htag", href: tagHref(m[2].toLowerCase()), onclick: e => e.stopPropagation() }, "#" + m[2]));
-        at = start + m[2].length + 1;
+        if (!found.some(f => start >= f.start && start < f.start + f.text.length)) found.push({ start, text: "#" + m[2], tag: m[2].toLowerCase() });
+      }
+      for (const f of found.sort((a, b) => a.start - b.start)) {
+        parts.push(text.slice(at, f.start), h("a", f.tag ? { class: "htag", href: tagHref(f.tag), onclick: e => e.stopPropagation() }
+          : { class: "xlink", href: f.url, target: "_blank", rel: "noopener noreferrer", onclick: e => e.stopPropagation() }, f.text));
+        at = f.start + f.text.length;
       }
       if (parts.length) node.replaceWith(...[...parts, text.slice(at)].filter(x => x !== ""));
     }

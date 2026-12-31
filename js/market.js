@@ -1,3 +1,4 @@
+import { money as local } from "./money.js";
 /* ESAR Market on the web. Uses the same marketplaceProducts and marketplaceSellers records as the Android app. */
 import { R, get, set, push } from "./fb.js";
 import { h, safe, fail, toast, user, nameOf, avatar, pick, upload, ic, state, uid } from "./ui.js";
@@ -9,7 +10,7 @@ export const CATEGORIES = ["Phones", "Electronics", "Fashion", "Shoes", "Beauty"
 
 const money = (currency, price) => {
   const n = Number(price || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
-  return !currency || currency.toUpperCase() === "XAF" ? n + " FCFA" : currency.toUpperCase() + " " + n;
+  return !currency || currency.toUpperCase() === "XAF" ? local(price) : currency.toUpperCase() + " " + n;
 };
 const pictures = p => Object.values(p.imageUrls || {}).map(safe).filter(Boolean);
 const moqOf = p => Math.max(1, Math.floor(Number(p.moq) || 1));

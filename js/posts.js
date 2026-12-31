@@ -1,5 +1,6 @@
+import { giftSheet } from "./wallet.js";
 import { R, get, set, push, remove, onValue, runTransaction, query, orderByKey, orderByChild, equalTo, limitToLast } from "./fb.js";
-import { h, safe, toast, fail, user, isVerified, tick, nameOf, realName, myself, photoOf, avatar, ago, pick, upload, videoInfo, notify, state, uid } from "./ui.js";
+import { h, safe, toast, fail, user, isVerified, tick, nameOf, realName, myself, photoOf, avatar, ago, pick, upload, videoInfo, notify, state, uid, ic } from "./ui.js";
 import { t } from "./i18n.js";
 import { tr } from "./translate.js";
 import { w, s } from "./words.js";
@@ -52,7 +53,8 @@ export function card(id, data, onGone) {
   const menu = h("div", { class: "menu", hidden: true },
     mine ? h("button", { onclick: () => location.hash = "#/promote/" + id }, "Promote") : null,
     mine ? h("button", { onclick: () => confirm(t("confirm_del")) && remove(R("posts/" + id)).then(() => onGone(id)).catch(fail) }, "🗑 " + t("delete"))
-      : [h("button", { onclick: () => { state.hidden[id] = true; set(R(`users/${uid()}/hiddenPosts/${id}`), true).catch(fail); onGone(id); } }, "🙈 " + t("hide_p")),
+      : [h("button", { onclick: () => { menu.hidden = true; giftSheet({ postId: id }); } }, ic("gift"), " ", w("Send a gift")),
+         h("button", { onclick: () => { state.hidden[id] = true; set(R(`users/${uid()}/hiddenPosts/${id}`), true).catch(fail); onGone(id); } }, "🙈 " + t("hide_p")),
          h("button", { onclick: () => { menu.hidden = true; set(R(`reports/${id}/${uid()}`), { uid: uid(), time: Date.now() }).then(() => toast(t("reported"))).catch(fail); } }, "🚩 " + t("report"))]);
   const head = h("header", {}, face,
     h("div", { class: "grow" }, h("div", {}, who, feel), h("small", { class: "muted" }, "🕘 " + ago(p.time), p.location ? " · 📍 " + p.location : "")),

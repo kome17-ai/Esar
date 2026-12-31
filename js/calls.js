@@ -4,6 +4,10 @@ import { h, toast, user, nameOf, photoOf, avatar, notify, state, uid, ic } from 
 import { w, s } from "./words.js";
 import { fxRoom, fxSheet } from "./fx.js";
 
+/* the phone's clock may be wrong, so ringing is timed by the database's clock */
+let skew = 0, watching = false;
+const serverNow = () => Date.now() + skew;
+
 export const LIVEKIT_URL = "wss://esarlive-4kuk3n9u.livekit.cloud";
 const TOKEN_URL = "https://esar-notify-server.onrender.com/livekit/token";
 const SDK = "https://cdn.jsdelivr.net/npm/livekit-client@2.22.0/dist/livekit-client.umd.min.js";
@@ -126,6 +130,7 @@ function finish(c, message) {
   if (c.done) return;
   c.done = true;
   clearTimeout(c.timer); clearInterval(c.clock); c.quiet?.(); c.off?.();
+  clearTimeout(c.gone); c.offApp?.(); c.wake?.release().catch(() => {});
   c.fx?.stop();
   c.room?.disconnect();
   c.el.remove();
@@ -150,16 +155,21 @@ const missed = c => note(c, "missed_call", `Missed ${c.video ? "video" : "audio"
 async function join(c, token) {
   await loadSdk();
   if (c.done) return;
-  const LK = window.LivekitClient, room = c.room = new LK.Room({ adaptiveStream: true, dynacast: true });
+  const LK = window.LivekitClient, room = c.room = new LK.Room({ adaptiveStream: true, dynacast: true, disconnectOnPageLeave: true,
+    audioCaptureDefaults: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    publishDefaults: { red: true, dtx: true } });
   const answered = () => {
-    if (c.clock || c.done) return;
+    clearTimeout(c.gone);
+    if (c.done) return;
     clearTimeout(c.timer);
     c.el.classList.add("talking");
+    if (c.clock) return;
     const from = Date.now();
-    const tick = () => { const n = Math.floor((Date.now() - from) / 1000); c.status.textContent = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
+    const tick = () => { if (c.weak) return; const n = Math.floor((Date.now() - from) / 1000); c.status.textContent = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
     tick(); c.clock = setInterval(tick, 1000);
   };
-  c.fx = fxRoom(() => c.room, { front: () => c.front, onVideo: () => showSelf(c) });
+  const weak = on => { c.weak = on; if (on) c.status.textContent = s("Reconnecting…"); };
+  c.fx ||= fxRoom(() => c.room, { front: () => c.front, onVideo: () => showSelf(c) });
   room.on(LK.RoomEvent.TrackSubscribed, track => {
     if (track.kind === "video") { c.videos.push(track); showRemote(c); }
     else c.el.append(track.attach());
@@ -167,9 +177,26 @@ async function join(c, token) {
   room.on(LK.RoomEvent.TrackUnsubscribed, track => { track.detach().forEach(el => el.remove()); c.videos = c.videos.filter(t => t !== track); showRemote(c); });
   room.on(LK.RoomEvent.TrackMuted, () => showRemote(c));
   room.on(LK.RoomEvent.TrackUnmuted, () => showRemote(c));
-  room.on(LK.RoomEvent.ParticipantConnected, answered);
-  room.on(LK.RoomEvent.ParticipantDisconnected, () => hangUp(c, "ended"));
-  room.on(LK.RoomEvent.Disconnected, () => finish(c, "Call ended"));
+  room.on(LK.RoomEvent.ParticipantConnected, () => { weak(false); answered(); });
+  /* a weak network drops people for a moment: wait for them before ending the call */
+  room.on(LK.RoomEvent.ParticipantDisconnected, () => {
+    weak(true); clearTimeout(c.gone);
+    c.gone = setTimeout(() => hangUp(c, "ended"), 25000);
+  });
+  room.on(LK.RoomEvent.Reconnecting, () => weak(true));
+  room.on(LK.RoomEvent.Reconnected, () => weak(false));
+  room.on(LK.RoomEvent.AudioPlaybackStatusChanged, () => hearing(c, room));
+  room.on(LK.RoomEvent.Disconnected, () => {
+    if (c.done || c.room !== room) return;
+    if ((c.retries = (c.retries || 0) + 1) > 3) { hangUp(c, "ended"); return toast(s("The connection was lost")); }
+    weak(true); c.videos = []; showRemote(c); c.el.querySelectorAll(":scope > audio").forEach(a => a.remove());
+    c.fx?.stop(); c.fx = null;
+    setTimeout(async () => {
+      if (c.done) return;
+      try { await join(c, await getToken(c.id)); c.weak = false; }
+      catch (e) { console.error(e); hangUp(c, "ended"); toast(s("The connection was lost")); }
+    }, 2000);
+  });
   c.status.textContent = s("Connecting…");
   await room.connect(LIVEKIT_URL, token);
   if (c.done) return room.disconnect();
@@ -177,12 +204,26 @@ async function join(c, token) {
   if (c.camOn) await room.localParticipant.setCameraEnabled(true);
   if (c.done) return room.disconnect();
   room.startAudio().catch(() => {});
+  hearing(c, room);
   c.live = true;
   showSelf(c);
   controls(c);
-  c.status.textContent = s("Waiting for the other person…");
-  if (room.remoteParticipants.size) answered();
-  else c.timer = setTimeout(() => hangUp(c, "ended"), 40000);
+  navigator.wakeLock?.request("screen").then(l => c.done ? l.release() : c.wake = l).catch(() => {});
+  /* the Android app says it hung up here */
+  c.offApp ||= onValue(R(`esarCalls/${c.id}/status`), x => { if (x.val() === "ended") finish(c, "Call ended"); }, () => {});
+  if (room.remoteParticipants.size) { c.weak = false; answered(); }
+  else {
+    c.status.textContent = s("Waiting for the other person…");
+    clearTimeout(c.timer); c.timer = setTimeout(() => hangUp(c, "ended"), 60000);
+  }
+}
+
+/* some phones block sound until the screen is touched */
+function hearing(c, room) {
+  c.el.querySelector(".hear")?.remove();
+  if (room.canPlaybackAudio !== false) return;
+  const b = h("button", { type: "button", class: "hear", onclick: () => room.startAudio().then(() => b.remove()).catch(() => {}) }, ic("volume"), w("Tap for sound"));
+  c.el.append(b);
 }
 
 const failed = (c, e) => { console.error(e); if (!c.done) { hangUp(c, c.caller ? "cancelled" : "ended"); toast(s("The call could not connect")); } };
@@ -200,10 +241,10 @@ export async function startCall(other, video) {
   let token;
   try {
     await set(node, { callId: c.id, callerId: uid(), callerName: nameOf(state.me), callerPhoto: photoOf(me),
-      receiverId: other, receiverName: c.name, receiverPhoto: c.photo, type: video ? "video" : "audio", roomName: c.id, status: "preparing", time: Date.now() });
+      receiverId: other, receiverName: c.name, receiverPhoto: c.photo, type: video ? "video" : "audio", roomName: c.id, status: "preparing", time: serverNow() });
     token = await getToken(c.id);
     if (c.done) return;
-    await update(node, { status: "ringing", time: Date.now() });
+    await update(node, { status: "ringing", time: serverNow() });
   } catch (e) {
     console.error(e);
     remove(node).catch(() => {});
@@ -226,6 +267,9 @@ function incoming(id, d) {
   user(d.callerId).then(u => { c.name = nameOf(u); c.title.textContent = c.name; c.face.replaceChildren(avatar(photoOf(u), c.name, 190)); });
   c.status.replaceChildren(w(c.video ? "Incoming video call" : "Incoming voice call"));
   c.quiet = ring();
+  /* fetched while it rings, so answering is instant */
+  const early = loadSdk().then(() => getToken(id));
+  early.catch(() => {});
   let answering = false;
   const accept = async () => {
     if (answering) return;
@@ -233,7 +277,7 @@ function incoming(id, d) {
     if (!await allowed(c.video)) { answering = false; return; }
     c.status.textContent = s("Connecting…");
     let token;
-    try { await loadSdk(); token = await getToken(id); }
+    try { await loadSdk(); token = await (early || Promise.reject()).catch(() => getToken(id)); }
     catch (e) { console.error(e); answering = false; c.status.textContent = s("Calls are not available right now"); return; }
     if (c.done) return;
     try {
@@ -252,11 +296,12 @@ function incoming(id, d) {
 
 /* rings while the website is open */
 export function watchCalls() {
+  if (!watching) { watching = true; onValue(R(".info/serverTimeOffset"), x => skew = Number(x.val()) || 0); }
   const me = uid();
   const off = onValue(query(R("calls"), orderByChild("receiverId"), equalTo(me), limitToLast(10)), x => {
     x.forEach(n => {
       const d = n.val() || {};
-      if (!call && d.receiverId === me && d.callerId !== me && d.status === "ringing" && Date.now() - (d.time || 0) < 90000) incoming(n.key, d);
+      if (!call && d.receiverId === me && d.callerId !== me && d.status === "ringing" && serverNow() - (d.time || 0) < 90000) incoming(n.key, d);
     });
   }, () => {});
   return () => { off(); if (call?.el) hangUp(call, call.caller ? "cancelled" : "ended"); };

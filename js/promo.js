@@ -4,6 +4,7 @@ import { h, fail, toast, state, uid, ic, safe } from "./ui.js";
 import { w, s } from "./words.js";
 import { api } from "./api.js";
 import { card } from "./posts.js";
+import { currency as mineCurrency, money as local } from "./money.js";
 
 /* replaceChildren that accepts lists and skips empty items */
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(x => x != null && x !== false));
@@ -36,7 +37,7 @@ export function promote(chosen) {
   }).catch(() => put(mine, h("div", { class: "icard muted" }, w("Your promotions could not load"))));
 
   function draw() {
-    let currency = price.perUsd.XAF ? "XAF" : "USD";
+    let currency = price.perUsd[mineCurrency()] ? mineCurrency() : "XAF";
     const select = (label, options, picked) => {
       const el = h("select", { onchange: () => estimate() }, options.map(([v, t]) => h("option", { value: v, selected: v === picked }, t)));
       return [h("label", { class: "jf" }, h("span", {}, w(label)), el), el];
@@ -75,7 +76,7 @@ export function promote(chosen) {
     }
     put(box, 
       h("div", { class: "phero" }, ic("megaphone"), h("h2", {}, w("Promote your content")), h("p", {}, w("Show your post to more people. You pay only for the reach you choose."))),
-      h("div", { class: "icard irow" }, h("span", {}, w("EsarPay balance")), h("b", {}, money(balance, "XAF"))),
+      h("div", { class: "icard irow" }, h("span", {}, w("EsarPay balance")), h("b", {}, local(balance))),
       h("div", { class: "icard form" }, postRow, goalRow, whoRow, dayRow, curRow, h("label", { class: "jf" }, h("span", {}, w("Budget")), budget)),
       h("div", { class: "icard estimate" }, h("small", {}, w("Guaranteed reach")), reachText, costText),
       start,

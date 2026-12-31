@@ -801,3 +801,10 @@ a.htag{color:var(--blue);font-weight:700}
 .ed-slide{display:block;margin:0}.ed-slide span{display:flex;justify-content:space-between}.ed-slide input{width:100%;accent-color:#22c55e;padding:0}
 .ed-input{width:100%;background:#14181f;color:#fff;border:1px solid #2a313b}
 a.vx-sound{color:#fff;display:block}
+
+/* song reports */
+.mu-rights{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.mu-danger{background:#e5383b;color:#fff;border-radius:18px;padding:9px 18px;font-weight:800;font-size:13px}
+.mu-report{padding:12px}.mu-report+.mu-report{border-top:1px solid var(--line)}
+.mu-report a{color:inherit;display:block}.mu-report small{display:block;color:var(--muted)}
+.mu-report p{margin:6px 0;font-size:13px;overflow-wrap:anywhere}.mu-report .mu-actions{margin:8px 0 0}

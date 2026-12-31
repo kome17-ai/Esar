@@ -23,8 +23,13 @@ import { pushStart, pushStop } from "./webpush.js";
 import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
 import { assistant, aiCall } from "./assistant.js";
 import { writer, aiBio } from "./aihelp.js";
+import { wallet, verifyPage, finishTopup, currencySelect } from "./wallet.js";
+import { ready as ratesReady } from "./money.js";
+import { SERVER } from "./api.js";
 
-document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }));
+document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }), h("link", { rel: "stylesheet", href: "css/skin.css" }));
+/* wake the free server early, so calls, gifts and payments do not wait for it */
+fetch(SERVER + "/robots.txt", { mode: "no-cors" }).catch(() => {});
 const root = document.getElementById("app");
 let unread = 0, stop = [], leave = () => Promise.resolve();
 const arrived = {};
@@ -115,6 +120,9 @@ function home() {
         ["store", w("Market"), "#/market", "", "market"], ["bell", w("Alerts"), "#/notifications", "", "alerts"], ["h2menu", w("Menu"), "#/settings"]]
         .map(([icon, name, href, cls, key]) => h("a", { href, class: cls || "" }, ico(icon), h("span", {}, name), key ? badge(key) : null)))),
     h("main", { class: "homemain h2-main" },
+      h("nav", { class: "launch" }, [["ai-spark", "ESAR AI", "#/ai", "c1"], ["brief", w("Jobs"), "#/jobs", "c2", "jobs"], ["megaphone", w("Promote"), "#/promote", "c3"],
+        ["micro", w("Music"), "#/music", "c4"], ["wallet", "EsarPay", "#/wallet", "c5"], ["shield", w("Verify"), "#/verify", "c6"]]
+        .map(([icon, name, href, cls, key]) => h("a", { href, class: cls }, h("span", {}, ico(icon)), h("small", {}, name), key ? badge(key) : null))),
       h("section", { class: "h2-box" },
         h("div", { class: "h2-say" },
           h("a", { href: "#/u/" + uid(), "aria-label": t("profile") }, avatar(photoOf(me), nameOf(me), 46)),
@@ -122,11 +130,6 @@ function home() {
           h("a", { class: "h2-round", href: "#/create", "aria-label": t("post") }, ico("plane"))),
         h("div", { class: "h2-row" }, quick("image", w("Photo"), "#/create"), quick("playbox", w("Video"), "#/create"), quick("broadcast", "Live", "#/live"))),
       storiesRow(),
-      h("div", { class: "hub" },
-        h("a", { href: "#/ai", class: "ai-hub" }, ico("ai-spark"), h("div", {}, h("b", {}, "ESAR AI"), h("small", {}, w("Ask, write, translate or call")))),
-        h("a", { href: "#/jobs" }, ico("brief"), h("div", {}, h("b", {}, w("Jobs")), h("small", {}, w("Find work or hire"))), badge("jobs")),
-        h("a", { href: "#/promote", class: "gold" }, ico("megaphone"), h("div", {}, h("b", {}, w("Promote")), h("small", {}, w("Reach more people")))),
-        h("a", { href: "#/music", class: "music-hub" }, ico("micro"), h("div", {}, h("b", {}, "Esar Music"), h("small", {}, w("Sounds and musicians"))))),
       tagStrip(), tabs, homeTab === "all" ? sponsored() : null, holder, trend)
   ];
 }
@@ -209,6 +212,7 @@ function profile(id) {
         form || [bio && h("div", { class: "bio" }, tr(bio)),
           u.location && h("p", { class: "info" }, ico("pin"), u.location),
           u.joined && h("p", { class: "info" }, ico("calendar"), w("Joined"), " " + u.joined),
+          mine && !isVerified(u) && h("a", { class: "getv", href: "#/verify" }, ico("shield"), w("Get verified")),
           mine && h("div", { class: "igrid" }, h("a", { class: "insbtn", href: "#/insights" }, ico("bars"), w("Insights")), h("a", { class: "insbtn", href: "#/promote" }, ico("megaphone"), w("Promote")))]),
       h("div", { class: "pcounts" }, h("a", { href: `#/u/${id}/following` }, h("b", {}, String(Object.keys(following).length)), h("span", {}, t("following"))), h("a", { href: `#/u/${id}/followers` }, h("b", {}, String(Object.keys(followers).length)), h("span", {}, t("followers")))),
       followedBy(),
@@ -231,7 +235,8 @@ function settings() {
   const me = state.me || {};
   return [
     h("a", { class: "sgroup who-card", href: "#/u/" + uid() }, avatar(photoOf(me), nameOf(me), 64), h("div", { class: "grow" }, h("b", {}, nameOf(me)), h("small", {}, auth.currentUser.email || "")), h("span", { class: "chev" }, "›")),
-    group(w("Account"), rowLink("#/settings/account", "👤", w("Your account"))),
+    group(w("Account"), rowLink("#/settings/account", "👤", w("Your account")), rowLink("#/wallet", ico("wallet"), "EsarPay"), rowLink("#/verify", ico("shield"), w("Get verified")),
+      h("label", { class: "srow" }, h("span", { class: "dot" }, ico("coin")), h("span", { class: "grow" }, w("Currency")), currencySelect())),
     group(w("Security"), rowLink("#/settings/security", "🔒", w("Password and security"))),
     group(w("Privacy"), rowLink("#/settings/privacy", "🛡️", w("Privacy")), rowLink("#/settings/blocked", "🚫", w("Blocked accounts")),
       h("label", { class: "srow" }, h("span", { class: "dot" }, "🌐"), h("span", { class: "grow" }, t("language")), langSelect())),
@@ -248,6 +253,8 @@ const toggle = (name, key) => h("label", { class: "srow" }, h("span", { class: "
   h("input", { type: "checkbox", class: "switch", checked: feedPrefs.get(key), onchange: e => feedPrefs.set(key, e.target.checked) }));
 const inApp = () => h("div", { class: "sgroup pad" }, h("p", {}, w("Set this in the Esar app for now.")));
 
+const person = (name, role, cc) => h("div", { class: "srow" }, h("span", { class: "who-dot" }, name.split(" ").slice(0, 2).map(x => x[0]).join("")),
+  h("div", { class: "grow" }, h("b", {}, name), h("small", {}, role, " · ", w(cc === "NG" ? "Nigeria" : "Cameroon"))));
 const PAGES = {
   account: ["Your account", () => {
     const me = state.me || {};
@@ -282,6 +289,8 @@ const PAGES = {
   about: ["About Esar", () => [
     h("div", { class: "sgroup pad center about" }, logo(), h("h2", {}, "ESAR"), h("p", {}, w("Connect. Discover. Share."))),
     h("div", { class: "sgroup pad" }, h("p", {}, w("ESAR is a social space to share moments, connect with friends, and discover what's happening."))),
+    group(w("Founder"), person("Kome Samuel", w("Founder"), "CM")),
+    group(w("Sub developers"), person("Atemkeng Trust", w("Sub developer"), "CM"), person("Ugwu Good Luck Chukwuemeka", w("Sub developer"), "NG"), person("Ekeme Rejoice", w("Sub developer"), "CM")),
     h("div", { class: "sgroup" }, info("ⓘ", w("Version"), "1.0.0")),
     h("p", { class: "muted center" }, `© ${new Date().getFullYear()} ESAR`)]]
 };
@@ -327,6 +336,8 @@ export function render() {
   else if (a === "u" && b) { if (b === uid()) page = "profile"; view = profile(b); }
   else if (a === "create") view = [h("main", { class: "creating" }, composer())];
   else if (a === "messages") { page = "messages"; view = b ? [h("main", { class: "messages" }, messagesView(b))] : titled(t("messages"), messagesView(b)); }
+  else if (a === "wallet") view = titled("EsarPay", wallet());
+  else if (a === "verify") view = titled(w("Get verified"), verifyPage());
   else if (a === "saved") view = titled(t("saved"), feed({ saved: true }));
   else if (a === "videos") { page = "videos"; view = [h("main", { class: "watching" }, videos())]; }
   else if (a === "live") { page = "live"; view = [h("main", { class: "watching" }, b ? liveRoom(b) : liveList())]; }
@@ -373,8 +384,10 @@ export async function enter() {
       const b = document.querySelector('[data-tab="messages"] .badge');
       if (b) { b.hidden = !unread; b.textContent = unread; }
     }));
+  await Promise.race([ratesReady(), new Promise(r => setTimeout(r, 1500))]);
   render();
   pushStart();
+  finishTopup();
 }
 
 theme();

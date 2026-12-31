@@ -5,6 +5,7 @@ import { h, safe, toast, fail, user, nameOf, photoOf, avatar, state, uid, ic } f
 import { w, s } from "./words.js";
 import { LIVEKIT_URL, loadSdk } from "./calls.js";
 import { fxRoom, fxSheet } from "./fx.js";
+import { giftSheet, showGift, giftName } from "./wallet.js";
 
 const TOKEN_URL = "https://esar-notify-server.onrender.com/livekit/token";
 const MAX_AGE = 12 * 3600 * 1000;
@@ -89,11 +90,12 @@ export function liveRoom(id) {
   const ask = h("button", { type: "button", class: "ask", hidden: true }, w("Ask to join"));
   const hear = h("button", { type: "button", class: "hear", hidden: true }, ic("volume"), w("Tap for sound"));
   const input = h("input", { placeholder: s("Say something…"), dir: "auto", maxlength: 300 });
+  const gifting = h("button", { type: "button", class: "giftbtn", hidden: true, "aria-label": s("Send a gift"), onclick: () => giftSheet({ liveId: id }, box) }, ic("gift"));
   const box = h("div", { class: "liveroom" }, stage, floats, comments,
     h("header", {}, h("div", { class: "grow" }, hostName, title), h("span", { class: "lbadge" }, "LIVE"), viewers,
       h("button", { type: "button", class: "lclose", "aria-label": "close", onclick: () => leave() }, ic("close"))),
     status, ask, hear, requests,
-    h("div", { class: "lreacts" }, tools, EMOJI.map(e => h("button", { type: "button", "aria-label": e, onclick: () => react(e) }, e))),
+    h("div", { class: "lreacts" }, tools, EMOJI.map(e => h("button", { type: "button", "aria-label": e, onclick: () => react(e) }, e)), gifting),
     h("form", { class: "lsay", onsubmit: e => { e.preventDefault(); say(); } }, input, h("button", { "aria-label": s("Send") }, ic("plane"))));
 
   let room = null, host = false, me = null, myName = "Guest", gone = false, asked = false, onStage = false, over = false;
@@ -271,6 +273,14 @@ export function liveRoom(id) {
       status.hidden = true; ask.hidden = onStage;
     }
     count();
+    gifting.hidden = host;
+    /* gifts are written by the server, so what shows here was really paid for */
+    let shown = null;
+    offs.push(onValue(R("liveGifts/" + id), x => {
+      const all = Object.entries(x.val() || {}).sort((a, b) => a[1].time - b[1].time);
+      if (shown) all.filter(([k]) => !shown.has(k)).slice(-5).forEach(([, g]) => { showGift(box, g); comment(String(g.name).slice(0, 60), s("sent") + " " + giftName(g.gift)); });
+      shown = new Set(all.map(([k]) => k));
+    }, () => {}));
     offs.push(onValue(R(`esarLives/${id}/status`), x => { if (x.val() && x.val() !== "live") finished(); }));
   })().catch(e => {
     console.error(e);

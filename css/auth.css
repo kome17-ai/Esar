@@ -61,3 +61,14 @@
 @media(max-width:480px){.top .brand span{display:inline}.top .search input{font-size:13px}.top .lang{max-width:84px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important}}
 .sheet .check{display:flex;flex-direction:row;align-items:center;gap:10px}.sheet .check input{width:20px;height:20px;flex:none;margin:0;accent-color:#675ba8}
+
+/* Esar Horizon splash */
+.splash{background:radial-gradient(70% 45% at 50% 42%,#3550d8,transparent 70%),linear-gradient(160deg,#070b1f,#0c1650 55%,#06081a)}
+.splash::before,.splash::after{width:150vw;max-width:760px;background:none;border:2px solid #4fb4ff33;border-radius:44% 12%;top:auto;bottom:auto;left:auto;right:auto;animation:orbit 9s linear infinite}
+.splash::after{width:112vw;max-width:560px;border-color:#b57bff40;animation:orbit 6s linear infinite reverse}
+.halo{padding:12px;border-radius:52px 16px 52px 16px;background:linear-gradient(135deg,#35a8ff,#7b5cff,#e0337f);box-shadow:0 0 60px #4f7bff88;animation:rise .9s cubic-bezier(.2,1.5,.4,1) both}
+.halo img{width:132px;height:132px;border-radius:42px 12px 42px 12px}
+.splash h1{letter-spacing:.34em;padding-left:.34em;text-transform:uppercase;font-size:42px;animation:rise .9s .15s both}
+.splash i{width:90px;background:linear-gradient(90deg,#35a8ff,#e0337f)}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes rise{from{transform:translateY(34px) scale(.7);opacity:0}}

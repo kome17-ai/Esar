@@ -7,6 +7,7 @@ import { t, lang } from "./i18n.js";
 import { tr } from "./translate.js";
 import { w, s as str } from "./words.js";
 import { lightbox } from "./posts.js";
+import { linkify } from "./tags.js";
 import { player, recorder, stopPlaying } from "./voice.js";
 import { startCall } from "./calls.js";
 import { aiReplies } from "./aihelp.js";
@@ -249,7 +250,7 @@ function thread(pane, other) {
     let x0 = null, y0 = 0, dx = 0, hold;
     const reset = () => { clearTimeout(hold); x0 = null; dx = 0; el.style.transform = ""; el.classList.remove("armed"); };
     el.addEventListener("pointerdown", e => {
-      if (e.button > 0 || e.target.closest("video,button,.wave,.quote")) return;
+      if (e.button > 0 || e.target.closest("a,video,button,.wave,.quote")) return;
       x0 = e.clientX; y0 = e.clientY; dx = 0;
       hold = setTimeout(() => { reset(); actions(m); }, 480);
     });
@@ -292,7 +293,7 @@ function thread(pane, other) {
       if (!players.has(m.key + url)) players.set(m.key + url, player(url, m.duration, m.key, face(m.senderId)));
       body = players.get(m.key + url);
     }
-    else body = translate && !mine ? tr(m.text || "") : h("span", { class: "txt", dir: "auto" }, m.text || "⚠", groupLink(m.text));
+    else body = translate && !mine ? linkify(tr(m.text || "")) : h("span", { class: "txt", dir: "auto" }, linkify(h("span", {}, m.text || "⚠")), groupLink(m.text));
     const quote = m.replyTo?.text && h("button", { type: "button", class: "quote", onclick: () => jump(m.replyTo.id) },
       h("b", {}, who(m.replyTo.senderId)), h("span", {}, str(rows.some(x => x.key === m.replyTo.id && x.deleted) ? "This message was deleted" : plain(m.replyTo.text))));
     const meta = h("span", { class: "meta" }, clockTime(m.time), mine && !m.deleted ? ticks(m, answered) : null);

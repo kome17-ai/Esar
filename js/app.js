@@ -15,6 +15,7 @@ import { insights } from "./insights.js";
 import { promote, sponsored } from "./promo.js";
 import { jobs } from "./jobs.js";
 import { videos } from "./videos.js";
+import { music } from "./music.js";
 import { startBadges, badge, opened, paint as paintBadges } from "./badges.js";
 import { tagStrip, tagHeader, tagsPage } from "./tags.js";
 import { liveList, liveRoom } from "./live.js";
@@ -124,7 +125,8 @@ function home() {
       h("div", { class: "hub" },
         h("a", { href: "#/ai", class: "ai-hub" }, ico("ai-spark"), h("div", {}, h("b", {}, "ESAR AI"), h("small", {}, w("Ask, write, translate or call")))),
         h("a", { href: "#/jobs" }, ico("brief"), h("div", {}, h("b", {}, w("Jobs")), h("small", {}, w("Find work or hire"))), badge("jobs")),
-        h("a", { href: "#/promote", class: "gold" }, ico("megaphone"), h("div", {}, h("b", {}, w("Promote")), h("small", {}, w("Reach more people"))))),
+        h("a", { href: "#/promote", class: "gold" }, ico("megaphone"), h("div", {}, h("b", {}, w("Promote")), h("small", {}, w("Reach more people")))),
+        h("a", { href: "#/music", class: "music-hub" }, ico("micro"), h("div", {}, h("b", {}, "Esar Music"), h("small", {}, w("Sounds and musicians"))))),
       tagStrip(), tabs, homeTab === "all" ? sponsored() : null, holder, trend)
   ];
 }
@@ -235,7 +237,7 @@ function settings() {
       h("label", { class: "srow" }, h("span", { class: "dot" }, "🌐"), h("span", { class: "grow" }, t("language")), langSelect())),
     group(w("Grow and work"), rowLink("#/ai", ico("ai-spark"), "ESAR AI"), rowLink("#/insights", ico("bars"), w("Insights")), rowLink("#/promote", ico("megaphone"), w("Promotion")), rowLink("#/jobs", ico("brief"), w("Jobs"))),
     group(w("Notifications"), rowLink("#/notifications", "🔔", w("Notifications"))),
-    group(w("Preferences"), rowLink("#/settings/feed", "📰", w("Feed preferences")), rowLink("#/settings/appearance", "◐", w("Appearance")), rowLink("#/saved", "★", t("saved"))),
+    group(w("Preferences"), rowLink("#/settings/feed", "📰", w("Feed preferences")), rowLink("#/settings/appearance", "◐", w("Appearance")), rowLink("#/saved", "★", t("saved")), rowLink("#/music/studio", "♫", w("Artist account"))),
     group(w("Help & information"), rowLink("#/settings/help", "?", w("Help and support")), rowLink("#/settings/about", "ⓘ", w("About Esar"))),
     h("button", { class: "sgroup out", onclick: logout }, t("logout"))
   ];
@@ -315,6 +317,7 @@ export function render() {
   let page = "other", view;
   if (a === "u" && b && (c === "followers" || c === "following")) view = titled(w(c === "followers" ? "Followers" : "Following"), followList(b, c));
   else if (a === "tag" && b) view = titled(w("Hashtag"), [tagHeader(decodeURIComponent(b).toLowerCase()), feed({ tag: decodeURIComponent(b).toLowerCase() })]);
+  else if (a === "music") view = titled(w(b === "studio" ? "Artist account" : "Esar Music"), music(b, c));
   else if (a === "tags") view = titled(w("Popular hashtags"), tagsPage());
   else if (a === "search" && /^#[^#\s]+$/.test(decodeURIComponent(b || ""))) view = titled(w("Hashtag"), [tagHeader(decodeURIComponent(b).slice(1).toLowerCase()), feed({ tag: decodeURIComponent(b).slice(1).toLowerCase() })]);
   else if (a === "search") view = titled(w("Search"), searchPage(b));

@@ -117,7 +117,7 @@ function slide(x, play) {
   };
 
   const who = h("b", { dir: "auto" }, x.name);
-  const sound_ = h("span", {}, x.name);
+  const sound_ = h("span", {}, x.name), song = x.p.sound;
   if (x.owner) user(x.owner).then(u => { if (realName(u)) who.textContent = sound_.textContent = nameOf(u); });
   const caption = x.text ? h("p", { dir: "auto", onclick: () => caption.classList.toggle("open") }, x.text) : null;
   if (caption) linkify(caption);
@@ -126,7 +126,8 @@ function slide(x, play) {
     h("div", { class: "vx-info" },
       x.owner ? h("a", { class: "vx-who", href: "#/u/" + x.owner }, who) : h("span", { class: "vx-who" }, who),
       caption, x.post ? tagLine(x.p, "tg-with vx-with") : null,
-      h("div", { class: "vx-meta" }, h("span", { class: "vx-sound" }, "♫ ", w("original sound"), " - ", sound_),
+      h("div", { class: "vx-meta" }, song ? h("a", { class: "vx-sound", href: "#/music/song/" + song.id }, "♫ " + song.title + " - " + song.artist)
+          : h("span", { class: "vx-sound" }, "♫ ", w("original sound"), " - ", sound_),
         views ? h("span", { class: "vx-views" }, ic("eye"), short(views)) : null)),
     h("div", { class: "vline" }, line));
   return { el, video, x, seenNow };

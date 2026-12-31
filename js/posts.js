@@ -6,6 +6,8 @@ import { w, s } from "./words.js";
 import { feedPrefs } from "./prefs.js";
 import { writer, aiCaption, allowed } from "./aihelp.js";
 import { watchPost } from "./badges.js";
+import { openEditor, newEdit, changed, editedUrl, ready as built } from "./editor.js";
+import { soundToUse } from "./music.js";
 import { linkify, tagsOf, followsAny, rank, tagSuggest, tagLine, pickFriends, tagHref } from "./tags.js";
 
 export const REACTIONS = ["😂", "🙆", "❤️", "🔥", "✨"];
@@ -113,7 +115,7 @@ export function card(id, data, onGone) {
 
   const hit = !mine && followsAny(textOf(p));
   const el = h("article", { class: "card post", id: "p-" + id }, head, hit ? h("a", { class: "tg-why", href: tagHref(hit) }, w("You follow"), " #" + hit) : null,
-    title && linkify(title), textOf(p) ? linkify(tr(textOf(p))) : null, tagLine(p), media(p),
+    title && linkify(title), textOf(p) ? linkify(tr(textOf(p))) : null, tagLine(p), p.sound ? h("a", { class: "tg-why", href: "#/music/song/" + p.sound.id }, "♫ " + p.sound.title + " - " + p.sound.artist) : null, media(p),
     h("div", { class: "stats" }, summary, counts),
     h("div", { class: "actions" }, picker, likeBtn,
       h("button", { class: "act", onclick: toggle }, h("i", { class: "ico bubble-o" }), h("span", {}, t("comment"))),
@@ -197,7 +199,7 @@ export function feed(mode = {}) {
   const empty = h("p", { class: "muted center", hidden: true }, t("noposts"));
   const more = h("button", { class: "btn ghost wide", hidden: true }, t("more"));
   wrap.append(list, empty, more);
-  let size = mode.tag ? 400 : mode.search ? 300 : mode.following || mode.nearby || mode.liked ? 120 : 15, off;
+  let size = mode.tag || mode.sound ? 400 : mode.search ? 300 : mode.following || mode.nearby || mode.liked ? 120 : 15, off;
   wrap.stop = () => off?.();
   const nothing = mode.nearby ? (state.me?.location ? "No posts from your area yet" : "Add your location on your profile to see posts near you")
     : mode.following ? "No posts from people you follow yet" : mode.search ? "No posts found" : null;
@@ -205,7 +207,7 @@ export function feed(mode = {}) {
   const gone = id => { cards.get(id)?.el.remove(); cards.delete(id); };
   function show(entries) {
     entries = entries.filter(([id, p]) => p && !state.hidden[id] && (textOf(p) || p.mediaUrl || p.videoUrl || p.mediaUrls));
-    const personal = !mode.author && !mode.saved && !mode.one && !mode.liked && !mode.search && !mode.tag;
+    const personal = !mode.author && !mode.saved && !mode.one && !mode.liked && !mode.search && !mode.tag && !mode.sound;
     const score = p => personal ? rank(p, p.time) : p.time || 0;
     entries.sort((a, b) => score(b[1]) - score(a[1]));
     mode.onCount?.(entries.length);
@@ -215,6 +217,7 @@ export function feed(mode = {}) {
     if (mode.liked) entries = entries.filter(([, p]) => p.likes?.[mode.liked]);
     if (mode.following) entries = entries.filter(([, p]) => feedPrefs.follows(p.author_uid || p.authorUid || p.uid) || followsAny(textOf(p)));
     if (mode.tag) entries = entries.filter(([, p]) => tagsOf(textOf(p)).includes(mode.tag));
+    if (mode.sound) entries = entries.filter(([, p]) => p.sound?.id === mode.sound);
     if (mode.nearby) entries = entries.filter(([, p]) => near(p.location, state.me?.location));
     if (personal) entries = entries.filter(([, p]) => feedPrefs.allows(p));
     const keep = new Set(entries.map(e => e[0]));
@@ -251,6 +254,15 @@ export function feed(mode = {}) {
 /* The app's "Create post" screen */
 export function composer() {
   let photos = [], video = null, feeling = "", sending = false;
+  const edit = { now: newEdit() }, waitingSound = soundToUse();
+  if (waitingSound) { edit.now.song = waitingSound; }
+  const editRow = h("div", { class: "ed-row", hidden: true });
+  const drawEdit = () => {
+    editRow.hidden = !video && !edit.now.song;
+    editRow.replaceChildren(...(edit.now.song ? [h("span", {}, "♫ " + edit.now.song.title + " - " + edit.now.song.artist)] : []),
+      video ? h("button", { type: "button", onclick: () => openEditor(video, edit.now, e => { edit.now = e; drawEdit(); }) }, w("Edit video"))
+        : h("span", { class: "muted" }, w("Now add your video")));
+  };
   const friends = new Map(), friendRow = h("p", { class: "tg-picked", hidden: true });
   const drawFriends = () => {
     friendRow.hidden = !friends.size;
@@ -268,11 +280,13 @@ export function composer() {
       f === video ? h("video", { src: URL.createObjectURL(f), muted: true }) : h("img", { src: URL.createObjectURL(f), alt: "" }),
       h("button", { type: "button", onclick: () => { if (f === video) video = null; else photos.splice(i, 1); draw(); } }, "×"))));
     ready();
+    drawEdit();
   };
   const tile = (ico, name, onclick) => h("button", { type: "button", class: "tile", onclick }, h("i", { class: "ico " + ico }), h("span", {}, name));
   const feelSel = h("select", { class: "cover-select", "aria-label": t("feeling"), onchange: e => { feeling = e.target.value; chosen.textContent = feeling ? `${FEELINGS[feeling]} ${t(feeling)}` : ""; } },
     h("option", { value: "" }, "—"), Object.entries(FEELINGS).map(([k, e]) => h("option", { value: k }, `${e} ${t(k)}`)));
   const chosen = h("p", { class: "muted" });
+  drawEdit();
   return h("form", { class: "create", onsubmit: async e => {
     e.preventDefault();
     const body = text.value.trim();
@@ -290,7 +304,17 @@ export function composer() {
       if (video) {
         const info = await videoInfo(video);
         if (info.duration > 90.5 || video.size > 100 * 1048576) throw new Error("video-limit");
-        const url = (await upload(video, "video")).secure_url;
+        let url = (await upload(video, "video")).secure_url;
+        const e = edit.now;
+        if (changed(e)) {
+          btn.textContent = s("Making your video…");
+          const made = editedUrl(url, e, info.duration);
+          try {
+            await built(made);
+            post.originalUrl = url; url = made;
+            if (e.song) post.sound = { id: e.song.id, title: e.song.title, artist: e.song.artist, artistId: e.song.artistId || "" };
+          } catch { if (!confirm(s("The edit could not be made. Post the video without it?"))) throw new Error("edit-cancel"); }
+        }
         const thumb = url.replace("/video/upload/", "/video/upload/so_0,w_720,c_limit/").replace(/\.[a-z0-9]+$/i, ".jpg");
         Object.assign(post, { mediaType: "video", mediaUrl: url, videoUrl: url, thumbUrl: thumb, thumbnailUrl: thumb, duration: Math.round(info.duration),
           videoWidth: info.width, videoHeight: info.height, isReel: info.height > info.width, mediaCount: 1 });
@@ -301,22 +325,24 @@ export function composer() {
       }
       if (friends.size) post.tags = Object.fromEntries(friends);
       await set(R("posts/" + id), post);
+      if (post.sound) set(R(`songUses/${post.sound.id}/${id}`), { uid: uid(), time: Date.now() }).catch(() => {});
       friends.forEach((_, f) => notify(f, { type: "tag", postId: id, preview: body.slice(0, 80), message: `${name} tagged you in a post` }));
       get(R("followers/" + uid())).then(s => Object.keys(s.val() || {}).filter(f => !friends.has(f)).forEach(f =>
         notify(f, { type: "new_post", postId: id, preview: body.slice(0, 80), message: `${name} shared a new post` }))).catch(() => {});
       location.hash = "#/";
       return;
-    } catch (err) { if (err.message === "video-limit") toast(t("e_video")); else fail(err); }
+    } catch (err) { if (err.message === "edit-cancel") {} else if (err.message === "video-limit") toast(t("e_video")); else fail(err); }
     sending = false; btn.textContent = t("post"); ready();
   } },
     h("header", { class: "createbar" }, h("a", { href: "#/" }, t("cancel")), h("h1", {}, w("Create post")), btn),
     h("div", { class: "author" }, h("span", { class: "ring2" }, avatar(photoOf(me), nameOf(me), 56)), h("div", {}, h("b", {}, nameOf(me)), h("span", { class: "everyone" }, w("Everyone")))),
-    h("div", { class: "writebox" }, text, preview), tagSuggest(text), friendRow, writer(text, aiCaption, { label: "Write caption with AI", tones: true }), chosen, where,
+    h("div", { class: "writebox" }, text, preview), tagSuggest(text), friendRow, editRow, writer(text, aiCaption, { label: "Write caption with AI", tones: true }), chosen, where,
     h("h3", { class: "muted" }, w("Add to your post")),
     h("div", { class: "tiles" },
       tile("image", t("photo").split("/")[0], async () => { const got = await pick("image/*", true); if (got.length) { video = null; photos = photos.concat(got).slice(0, 10); draw(); } }),
-      tile("video", w("Video"), async () => { const got = await pick("video/*"); if (got[0]) { video = got[0]; photos = []; draw(); } }),
+      tile("video", w("Video"), async () => { const got = await pick("video/*"); if (got[0]) { video = got[0]; photos = []; draw(); openEditor(video, edit.now, e => { edit.now = e; drawEdit(); }); } }),
       h("label", { class: "tile" }, h("i", { class: "ico smile" }), h("span", {}, t("feeling")), feelSel),
+      tile("micro", w("Add sound"), () => video ? openEditor(video, edit.now, e => { edit.now = e; drawEdit(); }) : (toast(s("Choose your video first, then add the sound")))),
       tile("person", w("Tag friends"), () => pickFriends(friends, drawFriends)),
       tile("pin", t("location"), () => { where.hidden = !where.hidden; if (!where.hidden) where.focus(); })),
     h("p", { class: "muted center" }, w("Share a note, photo or video with the house.")));

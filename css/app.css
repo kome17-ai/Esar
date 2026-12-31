@@ -668,6 +668,61 @@ body:has(.vids) .dock{background:#0b0d0f;border-color:#222}body:has(.vids) .dock
 .ai-suggest .ico{width:15px;height:15px;color:var(--blue2)}
 .hub a.ai-hub{grid-column:1/-1}
 
+/* hashtags and tagging */
+a.htag{color:var(--blue);font-weight:700}
+.tg-strip{display:flex;gap:8px;overflow-x:auto;padding:2px 0 8px;scrollbar-width:none}.tg-strip[hidden]{display:none}
+.tg-strip>*{flex:none;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:7px 14px;font-weight:700;font-size:13px;color:var(--blue)}
+.tg-strip>.more{color:var(--muted)}
+.tg-head,.tg-row{display:flex;align-items:center;gap:12px;padding:14px}
+.tg-head{background:var(--card);border:1px solid var(--line);border-radius:24px;margin-bottom:12px}
+.tg-head h2{margin:0;font-size:20px;overflow-wrap:anywhere}.tg-head small,.tg-row small{display:block;color:var(--muted)}
+.tg-row+.tg-row{border-top:1px solid var(--line)}
+.tg-mark{width:46px;height:46px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--soft);color:var(--blue);font-size:22px;font-weight:800}
+.tg-follow{flex:none;padding:8px 18px;border-radius:18px;background:var(--blue);color:#fff;font-weight:700;font-size:13px}
+.tg-follow.on{background:var(--soft);color:var(--blue)}
+.tg-why{display:inline-block;margin:0 0 6px;font-size:12px;font-weight:700;color:var(--muted)}
+.tg-with{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:4px 0}
+.tg-with .ico{width:16px;height:16px}.tg-with a{font-weight:700;color:var(--blue)}
+.tg-picked{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}.tg-picked[hidden]{display:none}
+.tg-picked button{background:var(--soft);color:var(--blue);border-radius:16px;padding:6px 12px;font-weight:700;font-size:13px;white-space:pre}
+.tg-people{overflow-y:auto;min-height:120px;flex:1}
+.tg-people label{display:flex;align-items:center;gap:12px;padding:8px 2px}.tg-people label[hidden]{display:none}
+.tg-people input{width:22px;height:22px;accent-color:var(--blue)}
+.tg-done{background:var(--blue);color:#fff;border-radius:22px;padding:12px;font-weight:800}
+
+/* EsarVid buttons and caption */
+.vx-rail{position:absolute;right:6px;bottom:100px;width:60px;display:flex;flex-direction:column;align-items:center;gap:12px;z-index:1}
+.vx-rail button{display:flex;flex-direction:column;align-items:center;gap:3px;width:60px;color:#fff;padding:0}
+.vx-rail button>span{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:#14181fa6;border:1px solid #ffffff26;backdrop-filter:blur(8px);transition:transform .15s}
+.vx-rail button:active>span{transform:scale(.86)}
+.vx-rail .ico{width:25px;height:25px}
+.vx-rail small{font-size:12px;font-weight:700;line-height:14px;min-height:0;text-shadow:0 1px 3px #000}.vx-rail small:empty{display:none}
+.vx-rail button.like.on>span{background:#ff2d55;border-color:#ff2d55}
+.vx-rail button.save.on>span{background:#ffc83d;border-color:#ffc83d;color:#221a00}
+.vx-rail .vowner{position:relative;margin-bottom:8px}.vx-rail .vowner .av{border:2px solid #fff;border-radius:50%}
+.vx-rail .vowner button.vplus{position:absolute;bottom:-9px;left:50%;transform:translateX(-50%);width:22px;height:22px;border-radius:50%;background:#22c55e;justify-content:center;font-size:17px;line-height:1}
+.vx-rail .vowner button.vplus[hidden]{display:none}
+.vx-disc{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#444 0 30%,#111 32% 100%);border:6px solid #1d1d1f;box-sizing:content-box;width:32px;height:32px;animation:vx-spin 5s linear infinite}
+.vx-disc .av{border-radius:50%}
+.slide:has(video:paused) .vx-disc{animation-play-state:paused}
+@keyframes vx-spin{to{transform:rotate(360deg)}}
+.vx-info{position:absolute;left:0;right:74px;bottom:98px;padding:0 14px;text-shadow:0 1px 5px #000;display:flex;flex-direction:column;align-items:flex-start;gap:6px;max-height:45%}
+.vx-who{color:#fff;font-size:16px}
+.vx-info p{margin:0;font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.vx-info p.open{-webkit-line-clamp:10}
+.vx-info a.htag{color:#fff;font-weight:800}
+.vx-with,.vx-with a{color:#fff;margin:0}
+.vx-meta{display:flex;align-items:center;gap:8px;max-width:100%;font-size:12px}
+.vx-sound{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;background:#0006;border-radius:14px;padding:5px 10px}
+.vx-views{flex:none;display:flex;align-items:center;gap:4px}.vx-views .ico{width:15px;height:15px}
+.vx-drawer{position:absolute;left:0;right:0;bottom:80px;height:62%;z-index:5;display:flex;flex-direction:column;background:var(--card);color:var(--ink);border-radius:22px 22px 0 0;text-shadow:none}
+.vx-drawer[hidden]{display:none}
+.vx-drawer>header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line)}
+.vx-drawer>header button{width:32px;height:32px;display:grid;place-items:center;color:var(--ink)}
+.vx-body{flex:1;overflow-y:auto;padding:10px 12px}
+.tiles{grid-template-columns:repeat(3,1fr)}
+.tg-people label{display:flex;flex-direction:row;align-items:center;text-align:start;margin:0;width:100%;font-weight:700}.tg-people label[hidden]{display:none}.tg-people input{width:22px;flex:none;margin:0;padding:0}.tg-people .grow{flex:1;min-width:0}.tg-done{text-align:center;justify-content:center;display:block;width:100%}
+
 /* live and call effects */
 .ico.fxwand{--i:url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m4 20 11-11M14 6l4 4M7 3v4M5 5h4M19 14v4M17 16h4M19 3v2M18 4h2"/></svg>')}
 .fx-view{display:block;width:100%}.vtile .fx-view{position:absolute;inset:0;height:100%;object-fit:cover}
@@ -689,3 +744,4 @@ body:has(.vids) .dock{background:#0b0d0f;border-color:#222}body:has(.vids) .dock
 .fx-mic .ico{width:28px;height:28px}
 .callbar .fxbtn .cbtn{background:linear-gradient(135deg,#1463ff,#9b4dff)}
 .callscreen.seeing .callbar{flex-wrap:wrap}
+.sheet button.tg-done{text-align:center}

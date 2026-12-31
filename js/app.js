@@ -15,6 +15,7 @@ import { insights } from "./insights.js";
 import { promote, sponsored } from "./promo.js";
 import { jobs } from "./jobs.js";
 import { videos } from "./videos.js";
+import { tagStrip, tagHeader, tagsPage } from "./tags.js";
 import { liveList, liveRoom } from "./live.js";
 import { pushStart, pushStop } from "./webpush.js";
 import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
@@ -123,7 +124,7 @@ function home() {
         h("a", { href: "#/ai", class: "ai-hub" }, ico("ai-spark"), h("div", {}, h("b", {}, "ESAR AI"), h("small", {}, w("Ask, write, translate or call")))),
         h("a", { href: "#/jobs" }, ico("brief"), h("div", {}, h("b", {}, w("Jobs")), h("small", {}, w("Find work or hire")))),
         h("a", { href: "#/promote", class: "gold" }, ico("megaphone"), h("div", {}, h("b", {}, w("Promote")), h("small", {}, w("Reach more people"))))),
-      tabs, homeTab === "all" ? sponsored() : null, holder, trend)
+      tagStrip(), tabs, homeTab === "all" ? sponsored() : null, holder, trend)
   ];
 }
 
@@ -312,6 +313,9 @@ export function render() {
   if (!state.me) return;
   let page = "other", view;
   if (a === "u" && b && (c === "followers" || c === "following")) view = titled(w(c === "followers" ? "Followers" : "Following"), followList(b, c));
+  else if (a === "tag" && b) view = titled(w("Hashtag"), [tagHeader(decodeURIComponent(b).toLowerCase()), feed({ tag: decodeURIComponent(b).toLowerCase() })]);
+  else if (a === "tags") view = titled(w("Popular hashtags"), tagsPage());
+  else if (a === "search" && /^#[^#\s]+$/.test(decodeURIComponent(b || ""))) view = titled(w("Hashtag"), [tagHeader(decodeURIComponent(b).slice(1).toLowerCase()), feed({ tag: decodeURIComponent(b).slice(1).toLowerCase() })]);
   else if (a === "search") view = titled(w("Search"), searchPage(b));
   else if (a === "groups") view = titled(w("Groups"), groupsPage());
   else if (a === "newgroup") view = titled(w("Create a group"), newGroup());
@@ -346,12 +350,12 @@ export async function enter() {
   try {
     const late = new Promise((_, no) => setTimeout(() => no(new Error("database not answering")), 8000));
     const [p, sv, hd, fo] = await Promise.race([late, Promise.all([...["", "/savedPosts", "/hiddenPosts"].map(x => get(R("users/" + me + x))), get(R("following/" + me))])]);
-    state.me = p.val() || {}; state.saved = sv.val() || {}; state.hidden = hd.val() || {};
+    state.me = p.val() || {}; state.tags = state.me.followedTags || {}; state.saved = sv.val() || {}; state.hidden = hd.val() || {};
     feedPrefs.following(fo.val() || {}, me);
   } catch (e) { fail(e); state.me = {}; }
   leave = presenceStart(me);
   stop.push(() => leave(), watchCalls(),
-    onValue(R("users/" + me), x => { state.me = x.val() || {}; }),
+    onValue(R("users/" + me), x => { state.me = x.val() || {}; state.tags = state.me.followedTags || {}; }),
     onValue(R("following/" + me), x => feedPrefs.following(x.val() || {}, me)),
     onValue(R("chats/" + me), x => {
       unread = 0; x.forEach(c => {

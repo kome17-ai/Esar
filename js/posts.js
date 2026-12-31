@@ -5,6 +5,7 @@ import { tr } from "./translate.js";
 import { w, s } from "./words.js";
 import { feedPrefs } from "./prefs.js";
 import { writer, aiCaption, allowed } from "./aihelp.js";
+import { linkify, tagsOf, followsAny, rank, tagSuggest, tagLine, pickFriends, tagHref } from "./tags.js";
 
 export const REACTIONS = ["😂", "🙆", "❤️", "🔥", "✨"];
 export const FEELINGS = { happy: "😊", sad: "😢", excited: "🤩", loved: "🥰", blessed: "🙏", angry: "😠" };
@@ -109,7 +110,9 @@ export function card(id, data, onGone) {
     nComments = 0; s.forEach(c => { nComments += 1 + Object.keys(c.val().replies || {}).length; }); paint();
   }));
 
-  const el = h("article", { class: "card post", id: "p-" + id }, head, title, textOf(p) ? tr(textOf(p)) : null, media(p),
+  const hit = !mine && followsAny(textOf(p));
+  const el = h("article", { class: "card post", id: "p-" + id }, head, hit ? h("a", { class: "tg-why", href: tagHref(hit) }, w("You follow"), " #" + hit) : null,
+    title && linkify(title), textOf(p) ? linkify(tr(textOf(p))) : null, tagLine(p), media(p),
     h("div", { class: "stats" }, summary, counts),
     h("div", { class: "actions" }, picker, likeBtn,
       h("button", { class: "act", onclick: toggle }, h("i", { class: "ico bubble-o" }), h("span", {}, t("comment"))),
@@ -192,7 +195,7 @@ export function feed(mode = {}) {
   const empty = h("p", { class: "muted center", hidden: true }, t("noposts"));
   const more = h("button", { class: "btn ghost wide", hidden: true }, t("more"));
   wrap.append(list, empty, more);
-  let size = mode.search ? 300 : mode.following || mode.nearby || mode.liked ? 120 : 15, off;
+  let size = mode.tag ? 400 : mode.search ? 300 : mode.following || mode.nearby || mode.liked ? 120 : 15, off;
   wrap.stop = () => off?.();
   const nothing = mode.nearby ? (state.me?.location ? "No posts from your area yet" : "Add your location on your profile to see posts near you")
     : mode.following ? "No posts from people you follow yet" : mode.search ? "No posts found" : null;
@@ -200,15 +203,18 @@ export function feed(mode = {}) {
   const gone = id => { cards.get(id)?.el.remove(); cards.delete(id); };
   function show(entries) {
     entries = entries.filter(([id, p]) => p && !state.hidden[id] && (textOf(p) || p.mediaUrl || p.videoUrl || p.mediaUrls));
-    entries.sort((a, b) => (b[1].time || 0) - (a[1].time || 0));
+    const personal = !mode.author && !mode.saved && !mode.one && !mode.liked && !mode.search && !mode.tag;
+    const score = p => personal ? rank(p, p.time) : p.time || 0;
+    entries.sort((a, b) => score(b[1]) - score(a[1]));
     mode.onCount?.(entries.length);
     if (mode.reels) entries = entries.filter(([, p]) => p.isReel);
     if (mode.search) entries = entries.filter(([, p]) => [p.authorName, p.author_name, p.username, textOf(p), p.title_en].join(" ").toLowerCase().includes(mode.search));
     if (mode.media) entries = entries.filter(([, p]) => p.mediaUrl || p.videoUrl || p.mediaUrls);
     if (mode.liked) entries = entries.filter(([, p]) => p.likes?.[mode.liked]);
-    if (mode.following) entries = entries.filter(([, p]) => feedPrefs.follows(p.author_uid || p.authorUid || p.uid));
+    if (mode.following) entries = entries.filter(([, p]) => feedPrefs.follows(p.author_uid || p.authorUid || p.uid) || followsAny(textOf(p)));
+    if (mode.tag) entries = entries.filter(([, p]) => tagsOf(textOf(p)).includes(mode.tag));
     if (mode.nearby) entries = entries.filter(([, p]) => near(p.location, state.me?.location));
-    if (!mode.author && !mode.saved && !mode.one && !mode.liked && !mode.search) entries = entries.filter(([, p]) => feedPrefs.allows(p));
+    if (personal) entries = entries.filter(([, p]) => feedPrefs.allows(p));
     const keep = new Set(entries.map(e => e[0]));
     [...cards.keys()].filter(id => !keep.has(id)).forEach(gone);
     entries.forEach(([id, p], i) => {
@@ -243,6 +249,11 @@ export function feed(mode = {}) {
 /* The app's "Create post" screen */
 export function composer() {
   let photos = [], video = null, feeling = "", sending = false;
+  const friends = new Map(), friendRow = h("p", { class: "tg-picked", hidden: true });
+  const drawFriends = () => {
+    friendRow.hidden = !friends.size;
+    friendRow.replaceChildren(...[...friends].map(([id, name]) => h("button", { type: "button", onclick: () => { friends.delete(id); drawFriends(); } }, name + "  ×")));
+  };
   const me = state.me || {};
   const text = h("textarea", { placeholder: t("whats"), dir: "auto", maxlength: 5000, oninput: () => ready() });
   const preview = h("div", { class: "previews" });
@@ -286,8 +297,10 @@ export function composer() {
         for (const f of photos) urls.push((await upload(f, "image")).secure_url);
         Object.assign(post, { mediaType: "image", mediaUrl: urls[0], mediaUrls: urls, mediaCount: urls.length });
       }
+      if (friends.size) post.tags = Object.fromEntries(friends);
       await set(R("posts/" + id), post);
-      get(R("followers/" + uid())).then(s => Object.keys(s.val() || {}).forEach(f =>
+      friends.forEach((_, f) => notify(f, { type: "tag", postId: id, preview: body.slice(0, 80), message: `${name} tagged you in a post` }));
+      get(R("followers/" + uid())).then(s => Object.keys(s.val() || {}).filter(f => !friends.has(f)).forEach(f =>
         notify(f, { type: "new_post", postId: id, preview: body.slice(0, 80), message: `${name} shared a new post` }))).catch(() => {});
       location.hash = "#/";
       return;
@@ -296,12 +309,13 @@ export function composer() {
   } },
     h("header", { class: "createbar" }, h("a", { href: "#/" }, t("cancel")), h("h1", {}, w("Create post")), btn),
     h("div", { class: "author" }, h("span", { class: "ring2" }, avatar(photoOf(me), nameOf(me), 56)), h("div", {}, h("b", {}, nameOf(me)), h("span", { class: "everyone" }, w("Everyone")))),
-    h("div", { class: "writebox" }, text, preview), writer(text, aiCaption, { label: "Write caption with AI", tones: true }), chosen, where,
+    h("div", { class: "writebox" }, text, preview), tagSuggest(text), friendRow, writer(text, aiCaption, { label: "Write caption with AI", tones: true }), chosen, where,
     h("h3", { class: "muted" }, w("Add to your post")),
     h("div", { class: "tiles" },
       tile("image", t("photo").split("/")[0], async () => { const got = await pick("image/*", true); if (got.length) { video = null; photos = photos.concat(got).slice(0, 10); draw(); } }),
       tile("video", w("Video"), async () => { const got = await pick("video/*"); if (got[0]) { video = got[0]; photos = []; draw(); } }),
       h("label", { class: "tile" }, h("i", { class: "ico smile" }), h("span", {}, t("feeling")), feelSel),
+      tile("person", w("Tag friends"), () => pickFriends(friends, drawFriends)),
       tile("pin", t("location"), () => { where.hidden = !where.hidden; if (!where.hidden) where.focus(); })),
     h("p", { class: "muted center" }, w("Share a note, photo or video with the house.")));
 }

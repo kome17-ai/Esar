@@ -46,7 +46,7 @@ export function player(url, ms, key, face) {
 export const stopPlaying = () => playing?.pause();
 
 /* Turns a form into one with a WhatsApp-like microphone. onSend(file, milliseconds) */
-export function recorder(form, input, sendBtn, onSend) {
+export function recorder(form, input, sendBtn, onSend, onState = () => {}) {
   const mic = h("button", { type: "button", class: "icon send mic", "aria-label": "record" }, ic("micro"));
   const dot = h("span", { class: "recdot" }), time = h("b", {}, "0:00"), hint = h("span", { class: "grow" });
   const trash = h("button", { type: "button", class: "icon", "aria-label": "delete" }, ic("trash"));
@@ -60,6 +60,7 @@ export function recorder(form, input, sendBtn, onSend) {
   const others = () => [...form.children].filter(el => el !== panel && el !== mic);
 
   function reset() {
+    if (rec) onState(false);
     clearInterval(ticker);
     stream?.getTracks().forEach(t => t.stop());
     stream = rec = null; chunks = []; locked = holding = false;
@@ -92,6 +93,7 @@ export function recorder(form, input, sendBtn, onSend) {
       const data = chunks;
       rec.ondataavailable = e => e.data.size && data.push(e.data);
       rec.start();
+      onState(true);
       started = Date.now();
       others().forEach(el => el.hidden = true);
       panel.hidden = false; form.classList.add("recording");

@@ -15,6 +15,7 @@ import { insights } from "./insights.js";
 import { promote, sponsored } from "./promo.js";
 import { jobs } from "./jobs.js";
 import { videos } from "./videos.js";
+import { startBadges, badge, opened, paint as paintBadges } from "./badges.js";
 import { tagStrip, tagHeader, tagsPage } from "./tags.js";
 import { liveList, liveRoom } from "./live.js";
 import { pushStart, pushStop } from "./webpush.js";
@@ -109,9 +110,9 @@ function home() {
     h("div", { class: "h2-top" },
       h("div", { class: "h2-bar" }, logo(), h("span", { class: "h2-word" }, "ESAR"),
         round("h2plus", t("post"), "#/create"), round("glass", w("Search"), "#/search"), chats),
-      h("nav", { class: "h2-tabs" }, [["house", w("Home"), "#/", "on"], ["playbox", w("Videos"), "#/videos"], ["broadcast", "Live", "#/live"],
-        ["store", w("Market"), "#/market"], ["bell", w("Alerts"), "#/notifications"], ["h2menu", w("Menu"), "#/settings"]]
-        .map(([icon, name, href, cls]) => h("a", { href, class: cls || "" }, ico(icon), h("span", {}, name))))),
+      h("nav", { class: "h2-tabs" }, [["house", w("Home"), "#/", "on", "home"], ["playbox", w("Videos"), "#/videos", "", "videos"], ["broadcast", "Live", "#/live", "", "live"],
+        ["store", w("Market"), "#/market", "", "market"], ["bell", w("Alerts"), "#/notifications", "", "alerts"], ["h2menu", w("Menu"), "#/settings"]]
+        .map(([icon, name, href, cls, key]) => h("a", { href, class: cls || "" }, ico(icon), h("span", {}, name), key ? badge(key) : null)))),
     h("main", { class: "homemain h2-main" },
       h("section", { class: "h2-box" },
         h("div", { class: "h2-say" },
@@ -122,7 +123,7 @@ function home() {
       storiesRow(),
       h("div", { class: "hub" },
         h("a", { href: "#/ai", class: "ai-hub" }, ico("ai-spark"), h("div", {}, h("b", {}, "ESAR AI"), h("small", {}, w("Ask, write, translate or call")))),
-        h("a", { href: "#/jobs" }, ico("brief"), h("div", {}, h("b", {}, w("Jobs")), h("small", {}, w("Find work or hire")))),
+        h("a", { href: "#/jobs" }, ico("brief"), h("div", {}, h("b", {}, w("Jobs")), h("small", {}, w("Find work or hire"))), badge("jobs")),
         h("a", { href: "#/promote", class: "gold" }, ico("megaphone"), h("div", {}, h("b", {}, w("Promote")), h("small", {}, w("Reach more people"))))),
       tagStrip(), tabs, homeTab === "all" ? sponsored() : null, holder, trend)
   ];
@@ -300,7 +301,7 @@ const nav = page => h("nav", { class: "dock" },
   [["home", "#/", "house", w("Home")], ["videos", "#/videos", "playbox", w("Videos")], ["live", "#/live", "broadcast", "Live"],
    ["messages", "#/messages", "mail", w("Messages")], ["profile", "#/u/" + uid(), "person", t("profile")]].map(([key, href, icon, name]) =>
     h("a", { href, class: page === key ? "on" : "", "data-tab": key }, ico(icon), h("span", {}, name),
-      key === "messages" && h("i", { class: "badge", hidden: !unread }, String(unread)))));
+      key === "messages" ? h("i", { class: "badge", hidden: !unread }, String(unread)) : badge(key))));
 
 export function render() {
   if (isBusy()) return;
@@ -337,8 +338,11 @@ export function render() {
   else if (a === "post" && b) view = titled(t("post"), feed({ one: b }));
   else if (a === "policy") view = titled(t("privacy"), policy());
   else { page = "home"; view = home(); }
+  const section = { videos: "videos", market: "market", jobs: "jobs", notifications: "alerts" }[a];
+  if (section) opened(section);
   const chatting = a === "messages" && b, writing = a === "create" || a === "videos" || a === "live" || a === "market" || page === "home" || a === "ai" || a === "aicall";
   root.replaceChildren(...view, ...(chatting || writing ? [] : [nav(page)]), ...(a === "videos" ? [nav(page)] : []));
+  paintBadges(root);
 }
 
 export async function enter() {
@@ -354,7 +358,7 @@ export async function enter() {
     feedPrefs.following(fo.val() || {}, me);
   } catch (e) { fail(e); state.me = {}; }
   leave = presenceStart(me);
-  stop.push(() => leave(), watchCalls(),
+  stop.push(() => leave(), watchCalls(), startBadges(me),
     onValue(R("users/" + me), x => { state.me = x.val() || {}; state.tags = state.me.followedTags || {}; }),
     onValue(R("following/" + me), x => feedPrefs.following(x.val() || {}, me)),
     onValue(R("chats/" + me), x => {

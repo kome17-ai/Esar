@@ -1,4 +1,6 @@
 import { R, set, get, push, update, onValue, runTransaction, query, orderByChild, limitToLast } from "./fb.js";
+import { onDisconnect } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
+import { stickerPanel } from "./stickers.js";
 import { h, safe, fail, toast, user, nameOf, photoOf, avatar, ago, pick, upload, ic, videoInfo, notify, state, uid } from "./ui.js";
 import { isOnline } from "./presence.js";
 import { t, lang } from "./i18n.js";
@@ -12,9 +14,12 @@ import { aiReplies } from "./aihelp.js";
 const chatId = (a, b) => a < b ? `${a}_${b}` : `${b}_${a}`;
 
 /* one short line that stands for a message */
-const kindOf = m => m.type === "image" ? "Photo" : m.type === "video" ? "Video" : m.type === "voice" ? "Voice message" : String(m.text || "").slice(0, 120);
-const kindIcon = { "Photo": "image", "Video": "video", "Voice message": "micro" };
+const kindOf = m => m.sticker ? "Sticker" : m.type === "image" ? "Photo" : m.type === "video" ? "Video" : m.type === "voice" ? "Voice message" : String(m.text || "").slice(0, 120);
+const kindIcon = { "Sticker": "smile", "Photo": "image", "Video": "video", "Voice message": "micro" };
 const plain = text => String(text || "").replace(/^(📷|🎥|🎤) /, "");
+
+/* what the other side is doing right now: "typing" or "recording", gone after a few quiet seconds */
+const doing = t => !t || Math.abs(Date.now() - (t.at || 0)) > 30000 ? "" : t.kind === "recording" ? str("recording audio…") : str("typing…");
 
 /* messages the database has not confirmed yet show a clock */
 const waiting = new Set();
@@ -116,8 +121,8 @@ function forwardSheet(m) {
   const close = sheet(h("h3", {}, w("Forward to")), find, list, send);
   send.addEventListener("click", async () => {
     send.disabled = true;
-    const copy = { type: m.type || "text", text: m.text || "", forwarded: true, ...(m.mediaUrl ? { mediaUrl: m.mediaUrl } : {}) };
-    const preview = m.type === "image" ? "Photo" : m.type === "video" ? "Video" : m.type === "voice" ? "Voice message" : m.text || "";
+    const copy = { ...(m.sticker ? { sticker: true } : {}), type: m.type || "text", text: m.text || "", forwarded: true, ...(m.mediaUrl ? { mediaUrl: m.mediaUrl } : {}) };
+    const preview = m.sticker ? "Sticker" : m.type === "image" ? "Photo" : m.type === "video" ? "Video" : m.type === "voice" ? "Voice message" : m.text || "";
     try {
       await Promise.all([...chosen].map(to => deliver(to, copy, preview)));
       close(); toast(str("Forwarded"));
@@ -170,7 +175,7 @@ export function messagesView(other) {
       const name = h("b", {}, "…"), pic = h("span", {}, avatar("", "E", 54));
       user(c.otherUser).then(u => { name.textContent = nameOf(u); pic.replaceChildren(avatar(photoOf(u), nameOf(u), 54)); filter(); });
       return h("a", { class: "chatrow" + (c.otherUser === other ? " on" : ""), href: "#/messages/" + c.otherUser }, pic,
-        h("span", { class: "grow" }, name, h("small", { class: "muted last" }, kindIcon[c.lastMessage] ? [ic(kindIcon[c.lastMessage]), str(c.lastMessage)] : c.lastMessage === "This message was deleted" ? str(c.lastMessage) : c.lastMessage || "")),
+        h("span", { class: "grow" }, name, h("small", { class: "muted last" + (doing(c.typing) ? " busy" : "") }, doing(c.typing) || (kindIcon[c.lastMessage] ? [ic(kindIcon[c.lastMessage]), str(c.lastMessage)] : c.lastMessage === "This message was deleted" ? str(c.lastMessage) : c.lastMessage || ""))),
         h("small", { class: "muted" }, ago(c.time), c.unreadCount > 0 && c.otherUser !== other ? h("i", { class: "badge" }, String(c.unreadCount)) : null));
     }) : [h("p", { class: "muted center" }, t("nochats"))]));
   }, fail));
@@ -279,7 +284,7 @@ function thread(pane, other) {
     let body, kind = "text";
     if (m.deleted) { kind = "gone"; body = h("em", {}, w("This message was deleted")); }
     else if (m.uploadStatus === "uploading") body = h("em", {}, t("uploading"));
-    else if (m.type === "image" && url) { kind = "media"; body = h("img", { src: url, alt: "", draggable: "false", onclick: () => lightbox(url) }); }
+    else if (m.type === "image" && url) { kind = m.sticker ? "sticker" : "media"; body = h("img", { src: url, alt: "", draggable: "false", onclick: () => m.sticker || lightbox(url) }); }
     else if (m.type === "video" && url) { kind = "media"; body = h("video", { src: url, controls: true, preload: "metadata", playsinline: true }); }
     else if (m.type === "voice" && url) {
       kind = "audio";
@@ -350,28 +355,57 @@ function thread(pane, other) {
   const camBtn = h("button", { type: "button", class: "icon camb", "aria-label": str("Camera"), onclick: () => lens.click() }, ic("camera"));
   const attach = h("button", { type: "button", class: "icon", "aria-label": t("photo"), onclick: async () => sendPicked(await pick("image/*,video/*", true)) }, ic("clip"));
 
+  const stickers = stickerPanel(url => send({ type: "image", sticker: true, mediaUrl: url }, "Sticker"));
+  const stickerBtn = h("button", { type: "button", class: "icon", "aria-label": str("Stickers"), onclick: () => { input.blur(); stickers.toggle(); } }, ic("smile"));
+  input.addEventListener("focus", () => stickers.panel.hidden = true);
+
+  /* tell the other side that I am typing or recording, only in a chat that already exists */
+  const mine = R(`chats/${other}/${id}/typing`);
+  let told = 0, telling = "", quiet, hold;
+  const tell = kind => {
+    if (!rows.length) return;
+    clearTimeout(quiet);
+    if (!kind) { clearInterval(hold); if (telling) set(mine, null).catch(() => {}); telling = ""; told = 0; return; }
+    if (kind !== telling || Date.now() - told > 2500) {
+      if (!telling) onDisconnect(mine).remove().catch?.(() => {});
+      telling = kind; told = Date.now();
+      set(mine, { kind, at: told }).catch(() => {});
+    }
+    if (kind === "typing") quiet = setTimeout(() => tell(""), 4000);
+  };
+  input.addEventListener("input", () => tell(input.value.trim() ? "typing" : ""));
+  const recordingNow = on => { clearInterval(hold); if (!on) return tell(""); tell("recording"); hold = setInterval(() => tell("recording"), 3000); };
+  state.subs.push(() => tell(""));
+
   const sendBtn = h("button", { class: "icon send", "aria-label": t("send") }, ic("plane"));
   let mic;
-  pane.append(h("header", {}, h("a", { class: "icon back", href: "#/messages", "aria-label": "back" }, ic("back")), pic, h("div", { class: "grow" }, name, state_), callBtn(true, "Video call", "video"), callBtn(false, "Voice call", "phone"), tbtn), log, suggest, replyBar,
+  pane.append(h("header", {}, h("a", { class: "icon back", href: "#/messages", "aria-label": "back" }, ic("back")), pic, h("div", { class: "grow" }, name, state_), callBtn(true, "Video call", "video"), callBtn(false, "Voice call", "phone"), tbtn), log, suggest, replyBar, stickers.panel,
     h("form", { class: "cform", onsubmit: e => {
       e.preventDefault();
       const text = input.value.trim();
       if (!text) return;
       input.value = "";
+      tell("");
       mic.swap();
       send({ type: "text", text }, text).catch(err => { input.value = text; mic.swap(); fail(err); });
-    } }, h("div", { class: "pill" }, input, attach, camBtn, lens), sendBtn));
+    } }, h("div", { class: "pill" }, stickerBtn, input, attach, camBtn, lens), sendBtn));
   mic = recorder(pane.querySelector(".cform"), input, sendBtn, (file, ms) =>
-    send({ type: "voice", mediaUrl: "", duration: ms }, "Voice message", file, "video").catch(fail));
+    send({ type: "voice", mediaUrl: "", duration: ms }, "Voice message", file, "video").catch(fail), recordingNow);
   state.subs.push(() => { mic.cancel(); stopPlaying(); });
 
-  let presence = {};
+  let presence = {}, busy = null, fade;
   const showPresence = () => {
+    state_.classList.toggle("busy", !!doing(busy));
+    if (doing(busy)) return state_.textContent = doing(busy);
     const live = isOnline(presence.on), at = Number(presence.last) || 0;
     state_.classList.toggle("live", live);
     state_.textContent = live ? str("Online")
       : !at ? "" : `${str("Last seen")} ${[str("Today"), str("Yesterday")].includes(dayName(at)) ? dayName(at).toLowerCase() : dayName(at)}, ${clockTime(at)}`;
   };
+  state.subs.push(onValue(R(`chats/${uid()}/${id}/typing`), x => {
+    busy = x.val(); clearTimeout(fade); showPresence();
+    if (busy) fade = setTimeout(() => { busy = null; showPresence(); }, 8000);
+  }, () => {}));
   const again = setInterval(showPresence, 20000);
   state.subs.push(() => clearInterval(again));
   state.subs.push(onValue(R(`users/${other}/presence`), x => { presence = x.val() || {}; showPresence(); }, () => {}));

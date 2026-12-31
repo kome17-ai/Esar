@@ -5,6 +5,7 @@ import { tr } from "./translate.js";
 import { w, s } from "./words.js";
 import { feedPrefs } from "./prefs.js";
 import { writer, aiCaption, allowed } from "./aihelp.js";
+import { watchPost } from "./badges.js";
 import { linkify, tagsOf, followsAny, rank, tagSuggest, tagLine, pickFriends, tagHref } from "./tags.js";
 
 export const REACTIONS = ["😂", "🙆", "❤️", "🔥", "✨"];
@@ -119,6 +120,7 @@ export function card(id, data, onGone) {
       h("button", { class: "act", onclick: share }, h("i", { class: "ico forward" }), h("span", {}, t("share"))), saveBtn),
     comments);
   paint();
+  watchPost(el);
   return { el, update: d => { p = d; paint(); }, open: () => comments.hidden && toggle() };
 }
 

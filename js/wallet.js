@@ -18,12 +18,12 @@ export function currencySelect(onchange) {
 
 /* the payment page sends the person back with these in the address */
 export async function finishTopup() {
-  const q = new URLSearchParams(location.search), id = q.get("transaction_id");
-  if (!q.get("tx_ref")) return;
+  const q = new URLSearchParams(location.search), txRef = q.get("topup"), id = q.get("transaction_id");
+  if (!txRef && !q.get("tx_ref")) return;
   history.replaceState(null, "", location.pathname + "#/wallet");
-  if (!id) return toast(s("Payment was not completed"));
-  try { const r = await api("/store/topup/confirm", { transactionId: id }); toast(s("Money added to EsarPay") + (r.amount ? ": " + money(r.amount) : "")); }
-  catch { toast(s("We are still checking your payment")); }
+  if (!txRef && !id) return toast(s("Payment was not completed"));
+  try { const r = await api("/store/topup/confirm", txRef ? { txRef } : { transactionId: id }); toast(s("Money added to EsarPay") + (r.amount ? ": " + money(r.amount) : "")); }
+  catch { toast(s("Not received yet. If you approved it, your balance updates in a few minutes.")); }
 }
 
 export function verifyPage() {

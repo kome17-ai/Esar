@@ -122,3 +122,5 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .giftcard{display:flex;align-items:center;gap:10px;margin:8px 0;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:18px 6px 18px 6px;text-align:start}
 .giftcard .grow{display:flex;flex-direction:column;font-weight:800}.giftcard small{color:var(--muted);font-weight:600}.giftcard>b{font-size:22px}
 .icard.irow>span+b{font-size:17px;white-space:nowrap}
+.raw{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;max-height:240px;overflow:auto}.icard.form>select{width:100%}
+.icard.form select.lang{width:100%;max-width:none}

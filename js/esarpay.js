@@ -9,7 +9,7 @@ import { currencySelect } from "./wallet.js";
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(x => x != null && x !== false));
 const ERRORS = { wrong_pin: "Wrong PIN", pin_locked: "Too many wrong tries. Your PIN is locked for now.", pin_not_set: "Set a transaction PIN first", insufficient_balance: "Not enough EsarPay balance.", topup_not_ready: "Top up is not open yet.", invalid_amount: "That amount is not allowed.",
   "user not found": "No one was found with that name.", "cannot send to yourself": "You cannot send to yourself.", invalid_request: "Check what you typed.",
-  bad_key: "That is not a valid secret key.", bad_hash: "The secret hash needs at least 12 characters.", admin_only: "Only the owner can open this.", too_many_requests: "Too many attempts. Wait a minute." };
+  bad_key: "That is not a valid API key.", bad_secret: "That is not a valid API secret.", admin_only: "Only the owner can open this.", too_many_requests: "Too many attempts. Wait a minute." };
 const why = e => s(ERRORS[e.message] || "That did not work. Try again.");
 const pay = () => get(R("users/" + uid() + "/esarPay")).then(x => x.val() || {});
 /* the person types in their own currency; EsarPay counts FCFA */
@@ -183,8 +183,10 @@ const SCREENS = {
   async statement(box, data) { put(box, history(data, 200)); },
   async admin(box, data, again) {
     const a = await api("/store/admin");
-    const [kr, key] = field("Secret key", { type: "password", autocomplete: "off", placeholder: a.hasKey ? "•••••••• " + s("saved") : "FLWSECK-..." });
-    const [hr, hash] = field("Secret hash", { type: "password", autocomplete: "new-password", placeholder: a.hasHash ? "•••••••• " + s("saved") : s("Make up a long password") });
+    const [kr, key] = field("API key", { autocomplete: "off", autocapitalize: "none", placeholder: a.hasKey ? "•••••••• " + s("saved") : "fl_..." });
+    const [sr, secret] = field("API secret", { type: "password", autocomplete: "new-password", placeholder: a.hasSecret ? "•••••••• " + s("saved") : "" });
+    const mode = h("select", { class: "lang", "aria-label": s("Mode") }, [["test", "Test (only you can pay)"], ["live", "Live (real money, everyone)"]]
+      .map(([v, name]) => h("option", { value: v, selected: v === a.mode }, s(name))));
     const done = (id, what) => async () => {
       if (!confirm(s(what === "paid" ? "Did you already send this money?" : "Return this money to their EsarPay?"))) return;
       try { await api("/store/admin/withdrawal", { id, action: what }); again(); } catch (e) { toast(why(e)); }
@@ -192,13 +194,13 @@ const SCREENS = {
     put(box,
       h("div", { class: "walletcard" }, h("small", {}, w("Platform EsarPay")), h("b", {}, money(a.platformBalance, "XAF")), h("em", {}, s("Owed to creators for gifts") + ": " + money(a.owed || 0, "XAF"))),
       h("h2", { class: "ih" }, w("Payment keys")),
-      h("div", { class: "icard form" }, h("p", {}, w(!a.hasKey ? "Not connected yet" : a.test ? "Connected in TEST mode" : "Connected in LIVE mode")), kr, hr,
-        h("p", { class: "muted" }, w("Webhook address to paste in your payment dashboard:")), h("input", { readonly: true, value: a.webhook, onclick: e => { e.target.select(); navigator.clipboard?.writeText(a.webhook).then(() => toast(s("Copied"))).catch(() => {}); } }),
+      h("div", { class: "icard form" }, h("p", {}, w(!a.hasKey || !a.hasSecret ? "Not connected yet" : a.mode === "live" ? "Connected in LIVE mode" : "Connected in TEST mode")), kr, sr, mode,
         action("Save keys", async () => {
-          if (!key.value.trim() && !hash.value.trim()) return;
-          await api("/store/admin/keys", { secretKey: key.value.trim(), secretHash: hash.value.trim() });
+          await api("/store/admin/keys", { apiKey: key.value.trim(), apiSecret: secret.value.trim(), mode: mode.value });
           toast(s("Saved")); again();
         })),
+      a.last ? h("div", { class: "icard" }, h("p", {}, h("strong", {}, w("Last answer from the payment provider"))),
+        h("p", { class: "muted" }, `${a.last.step} · ${a.last.status} · ${new Date(a.last.time).toLocaleString()}`), h("pre", { class: "raw" }, a.last.body)) : null,
       h("h2", { class: "ih" }, w("Withdrawals to pay")),
       a.pending.length ? a.pending.map(p => h("div", { class: "icard" },
         h("div", { class: "irow" }, h("strong", {}, p.account?.name || p.name), h("b", {}, money(p.amount, "XAF"))),

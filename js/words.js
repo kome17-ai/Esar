@@ -4,6 +4,8 @@ import { lang } from "./i18n.js";
 import { label } from "./translate.js";
 
 const FR = {
+  "Confirm": "Confirmer",
+  "Too many wrong tries. Your PIN is locked for now.": "Trop d'essais. Votre PIN est bloqué pour le moment.",
   "Withdraw": "Retirer",
   "Request": "Demander",
   "Recent": "Récent",

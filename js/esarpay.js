@@ -7,14 +7,11 @@ import { money, ready, currency, convert } from "./money.js";
 import { currencySelect } from "./wallet.js";
 
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(x => x != null && x !== false));
-const ERRORS = { insufficient_balance: "Not enough EsarPay balance.", topup_not_ready: "Top up is not open yet.", invalid_amount: "That amount is not allowed.",
+const ERRORS = { wrong_pin: "Wrong PIN", pin_locked: "Too many wrong tries. Your PIN is locked for now.", pin_not_set: "Set a transaction PIN first", insufficient_balance: "Not enough EsarPay balance.", topup_not_ready: "Top up is not open yet.", invalid_amount: "That amount is not allowed.",
   "user not found": "No one was found with that name.", "cannot send to yourself": "You cannot send to yourself.", invalid_request: "Check what you typed.",
   bad_key: "That is not a Flutterwave secret key.", bad_hash: "The secret hash needs at least 12 characters.", admin_only: "Only the owner can open this.", too_many_requests: "Too many attempts. Wait a minute." };
 const why = e => s(ERRORS[e.message] || "That did not work. Try again.");
 const pay = () => get(R("users/" + uid() + "/esarPay")).then(x => x.val() || {});
-/* the same PIN as the app: Java's hashCode of the four digits */
-export const pinHash = pin => String([...pin].reduce((n, c) => (Math.imul(n, 31) + c.charCodeAt(0)) | 0, 0));
-
 /* the person types in their own currency; EsarPay counts FCFA */
 const toXaf = typed => { const one = convert(1000); return Math.floor(one ? typed / one * 1000 : typed); };
 const field = (label, props) => { const el = h(props.rows ? "textarea" : "input", props); return [h("label", { class: "jf" }, h("span", {}, w(label)), el), el]; };
@@ -26,13 +23,22 @@ const action = (label, run) => {
 };
 const row = (href, icon, name, extra) => h("a", { class: "srow", href }, h("span", { class: "dot" }, ic(icon)), h("span", { class: "grow" }, w(name)), extra, h("span", { class: "chev" }, "›"));
 
-async function askPin(data) {
-  if (!data.pinHash) { toast(s("Set a transaction PIN first")); location.hash = "#/wallet/pin"; return false; }
-  const typed = prompt(s("Enter your 4 digit PIN"));
-  if (typed === null) return false;
-  if (pinHash(typed.trim()) !== String(data.pinHash)) { toast(s("Wrong PIN")); return false; }
-  return true;
+/* the PIN is typed hidden and checked by the server; nothing about it is kept on this phone */
+async function askPin() {
+  if (!(await api("/store/pin")).set) { toast(s("Set a transaction PIN first")); location.hash = "#/wallet/pin"; return null; }
+  return new Promise(done => {
+    const input = h("input", pinBox);
+    const finish = value => { veil.remove(); removeEventListener("hashchange", cancel); done(value); };
+    const cancel = () => finish(null);
+    const form = h("form", { class: "sheet", onsubmit: e => { e.preventDefault(); if (/^\d{4}$/.test(input.value)) finish(input.value); else toast(s("Enter your 4 digit PIN")); } },
+      h("h3", {}, w("Enter your 4 digit PIN")), input, h("button", { class: "payout" }, w("Confirm")), h("button", { type: "button", class: "btn ghost", onclick: cancel }, w("Cancel")));
+    const veil = h("div", { class: "veil", onclick: e => { if (e.target === veil) cancel(); } }, form);
+    addEventListener("hashchange", cancel);
+    document.body.append(veil);
+    input.focus();
+  });
 }
+const pinBox = { type: "password", inputmode: "numeric", maxlength: 4, autocomplete: "off", class: "pinbox" };
 
 /* a name, @username or account ID */
 async function findPerson(text) {
@@ -90,8 +96,10 @@ const SCREENS = {
         const xaf = toXaf(Number(amount.value));
         if (!to.value.trim() || !(xaf > 0)) return toast(s("Enter who and how much"));
         const [id, person] = await findPerson(to.value);
-        if (!confirm(`${s("Send")} ${money(xaf)} → ${nameOf(person)}?`) || !await askPin(data)) return;
-        await api("/esarpay/send", { toUid: id, amount: xaf, note: note.value.trim() });
+        if (!confirm(`${s("Send")} ${money(xaf)} → ${nameOf(person)}?`)) return;
+        const pin = await askPin();
+        if (!pin) return;
+        await api("/store/send", { toUid: id, amount: xaf, note: note.value.trim(), pin });
         toast(s("Sent")); location.hash = "#/wallet";
       })));
   },
@@ -130,8 +138,9 @@ const SCREENS = {
           const xaf = toXaf(Number(amount.value));
           if (!(xaf >= 500)) return toast(s("The smallest withdrawal is") + " " + money(500));
           if (!provider.value.trim() || number.value.trim().length < 6 || !holder.value.trim()) return toast(s("Fill in the account details"));
-          if (!await askPin(data)) return;
-          await api("/store/withdraw", { amount: xaf, type: type.value, provider: provider.value, number: number.value, name: holder.value });
+          const pin = await askPin();
+          if (!pin) return;
+          await api("/store/withdraw", { amount: xaf, type: type.value, provider: provider.value, number: number.value, name: holder.value, pin });
           toast(s("Withdrawal requested")); location.hash = "#/wallet";
         })));
   },
@@ -152,17 +161,16 @@ const SCREENS = {
         again();
       })));
   },
-  async pin(box, data) {
-    const pinBox = { type: "password", inputmode: "numeric", maxlength: 4, autocomplete: "off" };
+  async pin(box) {
+    const { set: has } = await api("/store/pin");
     const [or, old] = field("Current PIN", pinBox);
     const [ar, a] = field("New PIN", pinBox);
     const [br, b] = field("New PIN again", pinBox);
-    put(box, h("div", { class: "icard form" }, data.pinHash ? or : null, ar, br, action("Save PIN", async () => {
-      if (data.pinHash && pinHash(old.value) !== String(data.pinHash)) return toast(s("Wrong PIN"));
+    put(box, h("div", { class: "icard form" }, has ? or : null, ar, br, action("Save PIN", async () => {
       if (!/^\d{4}$/.test(a.value) || a.value !== b.value) return toast(s("PIN must be 4 digits and match"));
-      await set(R("users/" + uid() + "/esarPay/pinHash"), pinHash(a.value));
+      await api("/store/pin", { pin: a.value, oldPin: old.value });
       toast(s("PIN saved")); location.hash = "#/wallet";
-    })));
+    }), has ? h("p", { class: "muted" }, w("Forgot it? Log out, sign in again, then set a new PIN within 5 minutes.")) : null));
   },
   async profile(box, data) {
     const me = state.me || {};

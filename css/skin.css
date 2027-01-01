@@ -101,3 +101,4 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .srow select.lang{max-width:160px;margin-inline-start:auto}.jf select.lang{width:100%;max-width:100%}
 
 .menu button .ico{width:18px;height:18px;vertical-align:middle}
+.sheet .pinbox{text-align:center;font-size:28px;letter-spacing:.5em;width:100%;margin:12px 0}form.sheet>button{width:100%;margin-top:8px}

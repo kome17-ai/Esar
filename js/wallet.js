@@ -16,7 +16,7 @@ export function currencySelect(onchange) {
     CURRENCIES.map(c => h("option", { value: c, selected: c === currency() }, c + " - " + (names?.of(c) || c))));
 }
 
-/* Flutterwave sends the person back with these in the address */
+/* the payment page sends the person back with these in the address */
 export async function finishTopup() {
   const q = new URLSearchParams(location.search), id = q.get("transaction_id");
   if (!q.get("tx_ref")) return;

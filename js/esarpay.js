@@ -9,7 +9,7 @@ import { currencySelect } from "./wallet.js";
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(x => x != null && x !== false));
 const ERRORS = { wrong_pin: "Wrong PIN", pin_locked: "Too many wrong tries. Your PIN is locked for now.", pin_not_set: "Set a transaction PIN first", insufficient_balance: "Not enough EsarPay balance.", topup_not_ready: "Top up is not open yet.", invalid_amount: "That amount is not allowed.",
   "user not found": "No one was found with that name.", "cannot send to yourself": "You cannot send to yourself.", invalid_request: "Check what you typed.",
-  bad_key: "That is not a Flutterwave secret key.", bad_hash: "The secret hash needs at least 12 characters.", admin_only: "Only the owner can open this.", too_many_requests: "Too many attempts. Wait a minute." };
+  bad_key: "That is not a valid secret key.", bad_hash: "The secret hash needs at least 12 characters.", admin_only: "Only the owner can open this.", too_many_requests: "Too many attempts. Wait a minute." };
 const why = e => s(ERRORS[e.message] || "That did not work. Try again.");
 const pay = () => get(R("users/" + uid() + "/esarPay")).then(x => x.val() || {});
 /* the person types in their own currency; EsarPay counts FCFA */
@@ -74,11 +74,11 @@ const SCREENS = {
         h("label", { class: "srow" }, h("span", { class: "dot" }, ic("globe")), h("span", { class: "grow" }, w("My currency")), currencySelect(again)),
         h("a", { class: "srow", href: "mailto:komesammuel@gmail.com" }, h("span", { class: "dot" }, ic("mail")), h("span", { class: "grow" }, w("Help")))),
       admin);
-    api("/store/config").then(c => { if (c.owner) put(admin, h("div", { class: "sgroup" }, row("#/wallet/admin", "sliders", "Owner: Flutterwave and withdrawals"))); }).catch(() => {});
+    api("/store/config").then(c => { if (c.owner) put(admin, h("div", { class: "sgroup" }, row("#/wallet/admin", "sliders", "Owner: payments and withdrawals"))); }).catch(() => {});
   },
   async add(box) {
     const [r, amount] = amountField();
-    put(box, h("div", { class: "icard form" }, r, h("p", { class: "muted" }, w("Pay with mobile money or card on Flutterwave's secure page.")),
+    put(box, h("div", { class: "icard form" }, r, h("p", { class: "muted" }, w("Pay with mobile money or card on a secure payment page.")),
       action("Continue to payment", async () => {
         const xaf = toXaf(Number(amount.value));
         if (!(xaf >= 500)) return toast(s("The smallest top up is") + " " + money(500));
@@ -191,9 +191,9 @@ const SCREENS = {
     };
     put(box,
       h("div", { class: "walletcard" }, h("small", {}, w("Platform EsarPay")), h("b", {}, money(a.platformBalance, "XAF"))),
-      h("h2", { class: "ih" }, "Flutterwave"),
+      h("h2", { class: "ih" }, w("Payment keys")),
       h("div", { class: "icard form" }, h("p", {}, w(!a.hasKey ? "Not connected yet" : a.test ? "Connected in TEST mode" : "Connected in LIVE mode")), kr, hr,
-        h("p", { class: "muted" }, w("Webhook address to paste in Flutterwave:")), h("input", { readonly: true, value: a.webhook, onclick: e => { e.target.select(); navigator.clipboard?.writeText(a.webhook).then(() => toast(s("Copied"))).catch(() => {}); } }),
+        h("p", { class: "muted" }, w("Webhook address to paste in your payment dashboard:")), h("input", { readonly: true, value: a.webhook, onclick: e => { e.target.select(); navigator.clipboard?.writeText(a.webhook).then(() => toast(s("Copied"))).catch(() => {}); } }),
         action("Save keys", async () => {
           if (!key.value.trim() && !hash.value.trim()) return;
           await api("/store/admin/keys", { secretKey: key.value.trim(), secretHash: hash.value.trim() });

@@ -190,7 +190,7 @@ const SCREENS = {
       try { await api("/store/admin/withdrawal", { id, action: what }); again(); } catch (e) { toast(why(e)); }
     };
     put(box,
-      h("div", { class: "walletcard" }, h("small", {}, w("Platform EsarPay")), h("b", {}, money(a.platformBalance, "XAF"))),
+      h("div", { class: "walletcard" }, h("small", {}, w("Platform EsarPay")), h("b", {}, money(a.platformBalance, "XAF")), h("em", {}, s("Owed to creators for gifts") + ": " + money(a.owed || 0, "XAF"))),
       h("h2", { class: "ih" }, w("Payment keys")),
       h("div", { class: "icard form" }, h("p", {}, w(!a.hasKey ? "Not connected yet" : a.test ? "Connected in TEST mode" : "Connected in LIVE mode")), kr, hr,
         h("p", { class: "muted" }, w("Webhook address to paste in your payment dashboard:")), h("input", { readonly: true, value: a.webhook, onclick: e => { e.target.select(); navigator.clipboard?.writeText(a.webhook).then(() => toast(s("Copied"))).catch(() => {}); } }),

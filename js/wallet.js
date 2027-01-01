@@ -7,8 +7,8 @@ import { money, ready, currency, setCurrency, convert, CURRENCIES } from "./mone
 
 const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(x => x != null && x !== false));
 const ERRORS = { insufficient_balance: "Not enough EsarPay balance.", topup_not_ready: "Top up is not open yet.", invalid_amount: "That amount is not allowed.",
-  already_verified: "You are already verified.", not_live: "This live has ended.", own_gift: "You cannot gift yourself.", too_many_requests: "Too many attempts. Wait a minute." };
-const why = e => s(ERRORS[e.message] || "That did not work. Try again.");
+  already_verified: "You are already verified.", not_live: "This live has ended.", own_gift: "You cannot gift yourself.", not_in_battle: "That person is no longer in the battle.", payout_unavailable: "Payouts are paused for a moment. Your gifts are safe.", nothing_to_sell: "No gifts to sell yet.", too_many_requests: "Too many attempts. Wait a minute." };
+export const why = e => s(ERRORS[e.message] || "That did not work. Try again.");
 
 export function currencySelect(onchange) {
   let names; try { names = new Intl.DisplayNames(["en"], { type: "currency" }); } catch {}
@@ -58,43 +58,56 @@ const ART = {
   crown: `<path d="M8 20l12 12 12-20 12 20 12-12-5 30H13z" fill="#ffc933" stroke="#c98500" stroke-width="2"/><rect x="13" y="50" width="38" height="7" rx="2" fill="#c98500"/><circle cx="32" cy="38" r="5" fill="#e0245e"/>`,
   lion: `<path d="M32 2l7 8 10-2 1 10 10 5-5 9 5 9-10 5-1 11-11-1-6 7-6-7-11 1-1-11-10-5 5-9-5-9 10-5 1-10 10 2z" fill="#a8530f"/><circle cx="32" cy="33" r="18" fill="#f2ac3c"/><circle cx="25" cy="29" r="2.500" fill="#2b1400"/><circle cx="39" cy="29" r="2.500" fill="#2b1400"/><ellipse cx="32" cy="42" rx="11" ry="8" fill="#ffe0a8"/><path d="M27 36h10l-5 6zM32 42v4m-6 0c3 3 4 2 6 0 2 2 3 3 6 0" stroke="#2b1400" stroke-width="2" fill="#2b1400"/>`,
   rocket: `<path d="M32 3c12 9 15 24 10 40H22C17 27 20 12 32 3z" fill="#e8eefc"/><circle cx="32" cy="23" r="6" fill="#35a8ff" stroke="#1b2a52" stroke-width="2"/><path d="M22 32L11 48l13-4zm20 0l11 16-13-4z" fill="#e0245e"/><path d="M25 45h14l-7 17z" fill="#ff9d1f"/>`,
-  universe: `<circle cx="32" cy="32" r="30" fill="#1b1145"/><ellipse cx="32" cy="32" rx="28" ry="10" fill="none" stroke="#b57bff" stroke-width="3" transform="rotate(-22 32 32)"/><circle cx="32" cy="32" r="12" fill="#ff7ac6"/><circle cx="14" cy="17" r="2" fill="#fff"/><circle cx="50" cy="48" r="2.500" fill="#fff"/><circle cx="46" cy="13" r="1.500" fill="#fff"/>`
+  universe: `<circle cx="32" cy="32" r="30" fill="#1b1145"/><ellipse cx="32" cy="32" rx="28" ry="10" fill="none" stroke="#b57bff" stroke-width="3" transform="rotate(-22 32 32)"/><circle cx="32" cy="32" r="12" fill="#ff7ac6"/><circle cx="14" cy="17" r="2" fill="#fff"/><circle cx="50" cy="48" r="2.500" fill="#fff"/><circle cx="46" cy="13" r="1.500" fill="#fff"/>`,
+  unicorn: `<path d="M44 4l-8 18h8z" fill="#ffc933"/><path d="M14 60c0-22 8-40 24-40 10 0 18 8 20 20l-6 6-12-4c-2 6-2 12 0 18z" fill="#f4efff"/><path d="M30 22C16 22 6 34 8 52c6-2 8-8 12-10-2-8 2-16 12-18z" fill="#c36bff"/><path d="M30 24c-8 4-10 12-8 18 4-8 8-10 14-12z" fill="#ff7ac6"/><circle cx="43" cy="33" r="3" fill="#2a1650"/><path d="M34 22l2-12 8 12z" fill="#e6dcff"/>`,
+  king: `<circle cx="32" cy="32" r="30" fill="#5a0f2e"/><circle cx="32" cy="32" r="26" fill="none" stroke="#ffd15a" stroke-width="2"/><path d="M14 24l9 8 9-16 9 16 9-8-4 22H18z" fill="#ffd15a"/><path d="M40 48H24v6h16" stroke="#ffd15a" stroke-width="3" fill="none"/><circle cx="32" cy="36" r="4" fill="#35d0ff"/><circle cx="14" cy="23" r="3" fill="#fff"/><circle cx="32" cy="15" r="3" fill="#fff"/><circle cx="50" cy="23" r="3" fill="#fff"/>`,
+  livegod: `<circle cx="32" cy="32" r="30" fill="#ff9d00"/><path d="M32 2v60M2 32h60M11 11l42 42M53 11L11 53" stroke="#ffe27a" stroke-width="4"/><circle cx="32" cy="32" r="19" fill="#fff4c4"/><path d="M19 32c7-10 19-10 26 0-7 10-19 10-26 0z" fill="#fff" stroke="#8a4b00" stroke-width="2"/><circle cx="32" cy="32" r="5" fill="#d61f5c"/>`
 };
-const NAMES = { star: "Star", heart: "Big Heart", flame: "Fire", super: "Super Esar", crown: "Crown", lion: "Lion", rocket: "Rocket", universe: "Universe" };
+const NAMES = { star: "Star", heart: "Big Heart", flame: "Fire", super: "Super Esar", crown: "Crown", lion: "Lion", rocket: "Rocket", unicorn: "Unicorn", king: "King of Esar", livegod: "Live God", universe: "Esar Universe" };
 export const giftName = id => NAMES[id] || "Gift";
+export const requestId = () => [...crypto.getRandomValues(new Uint8Array(12))].map(n => n.toString(16).padStart(2, "0")).join("");
 export function giftArt(id, size = 48) {
   return h("img", { class: "giftart", width: size, height: size, alt: giftName(id), src: "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${ART[id] || ART.star}</svg>`) });
 }
 
-export async function giftSheet({ liveId, postId }, host = document.body) {
+export async function giftSheet({ liveId, postId, people = [] }, host = document.body) {
   const list = h("div", { class: "gifts" }, h("p", { class: "muted" }, "…")), top = h("div", { class: "irow" }, h("h3", {}, w("Send a gift")));
-  const veil = h("div", { class: "veil", onclick: e => { if (e.target === veil) close(); } }, h("div", { class: "sheet" }, top, list));
+  let to = people[0]?.[0] || "";
+  const chips = h("div", { class: "gto" }, people.map(([id, name], i) => h("button", { type: "button", class: i ? "" : "on", onclick: e => {
+    to = id; [...chips.children].forEach(c => c.classList.toggle("on", c === e.currentTarget));
+  } }, name)));
+  const veil = h("div", { class: "veil", onclick: e => { if (e.target === veil) close(); } }, h("div", { class: "sheet giftsheet" }, top, people.length > 1 ? chips : null, list));
   const close = () => { veil.remove(); removeEventListener("hashchange", close); };
   addEventListener("hashchange", close);
   host.append(veil);
   try {
-    const [c] = await Promise.all([api("/store/config"), ready()]);
+    const [c] = await Promise.all([api("/store/gifts"), ready()]);
     let balance = c.balance, busy = false;
-    const have = h("a", { class: "have", href: "#/wallet" }, money(balance) + "  +");
+    const have = h("a", { class: "have", href: "#/gifts" }, money(balance) + "  +");
     top.append(have);
-    list.replaceChildren(...Object.entries(c.gifts).map(([id, g]) => h("button", { type: "button", onclick: async () => {
-      if (busy) return;
-      if (balance < g.price) { toast(s("Not enough EsarPay balance.")); close(); location.hash = "#/wallet"; return; }
-      if (g.price >= 1000 && !confirm(`${g.name}: ${money(g.price)}?`)) return;
-      busy = true;
-      const requestId = [...crypto.getRandomValues(new Uint8Array(12))].map(n => n.toString(16).padStart(2, "0")).join("");
-      try {
-        await api("/store/gift", { giftId: id, requestId, ...(liveId ? { liveId } : { postId }) });
-        balance -= g.price; have.textContent = money(balance) + "  +"; toast(s("Gift sent")); close();
-      } catch (e) { toast(why(e)); }
-      busy = false;
-    } }, giftArt(id), h("span", {}, g.name), h("small", {}, money(g.price)))));
+    list.replaceChildren(...Object.entries(c.gifts).map(([id, g]) => {
+      let owned = c.bag[id] || 0;
+      const count = h("i", { class: "gown", hidden: !owned }, "x" + owned);
+      return h("button", { type: "button", onclick: async () => {
+        if (busy) return;
+        if (!owned && balance < g.price) { toast(s("Not enough EsarPay balance.")); close(); location.hash = "#/wallet"; return; }
+        if (!owned && g.price >= 1000 && !confirm(`${g.name}: ${money(g.price)}?`)) return;
+        busy = true;
+        try {
+          const r = await api("/store/gift", { giftId: id, requestId: requestId(), ...(liveId ? { liveId, to } : { postId }) });
+          if (r.fromBag) { owned--; count.textContent = "x" + owned; count.hidden = !owned; }
+          if (typeof r.balance === "number") { balance = r.balance; have.textContent = money(balance) + "  +"; }
+          toast(s("Gift sent"));
+        } catch (e) { toast(why(e)); }
+        busy = false;
+      } }, count, giftArt(id), h("span", {}, g.name), h("small", {}, money(g.price)));
+    }));
   } catch (e) { put(list, h("p", { class: "muted" }, w("Gifts are not available right now"))); }
 }
 
 /* the big moment on screen when a gift arrives */
 export function showGift(box, data) {
-  const big = data.gift === "lion" || data.gift === "rocket" || data.gift === "universe" || data.gift === "crown";
+  const big = ["crown", "lion", "rocket", "unicorn", "king", "livegod", "universe"].includes(data.gift);
   const el = h("div", { class: "giftshow" + (big ? " big" : "") }, giftArt(data.gift, big ? 150 : 64),
     h("span", {}, h("b", {}, data.name || "Esar"), " " + s("sent") + " " + giftName(data.gift)));
   box.append(el);

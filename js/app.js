@@ -1,3 +1,4 @@
+import { giftsPage, giftCard } from "./gifts.js";
 import { auth, R, get, set, update, onValue, query, orderByKey, limitToLast } from "./fb.js";
 import { onAuthStateChanged, signOut, sendEmailVerification, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { logo, h, safe, fail, toast, user, nameOf, realName, isVerified, tick, photoOf, avatar, ago, pick, upload, notify, state, uid } from "./ui.js";
@@ -122,7 +123,7 @@ function home() {
         .map(([icon, name, href, cls, key]) => h("a", { href, class: cls || "" }, ico(icon), h("span", {}, name), key ? badge(key) : null)))),
     h("main", { class: "homemain h2-main" },
       h("nav", { class: "launch" }, [["ai-spark", "ESAR AI", "#/ai", "c1"], ["brief", w("Jobs"), "#/jobs", "c2", "jobs"], ["megaphone", w("Promote"), "#/promote", "c3"],
-        ["micro", w("Music"), "#/music", "c4"], ["wallet", "EsarPay", "#/wallet", "c5"], ["shield", w("Verify"), "#/verify", "c6"]]
+        ["micro", w("Music"), "#/music", "c4"], ["wallet", "EsarPay", "#/wallet", "c5"], ["gift", w("Gifts"), "#/gifts", "c3"], ["shield", w("Verify"), "#/verify", "c6"]]
         .map(([icon, name, href, cls, key]) => h("a", { href, class: cls }, h("span", {}, ico(icon)), h("small", {}, name), key ? badge(key) : null))),
       h("section", { class: "h2-box" },
         h("div", { class: "h2-say" },
@@ -139,7 +140,7 @@ function home() {
 function profile(id) {
   const head = h("div", { class: "prof" }), mine = id === uid();
   let u = {}, followers = {}, following = {}, editing = false, tab = "posts";
-  const list = h("div", {});
+  const list = h("div", {}), gifts = mine ? giftCard() : null;
   const show = which => {
     tab = which;
     list.replaceChildren(which === "likes" ? feed({ liked: id }) : feed({ author: id, reels: which === "reels", media: which === "media"}));
@@ -210,6 +211,7 @@ function profile(id) {
                h("button", { class: "circle", "aria-label": t("share"), onclick: share }, ico("up"))])),
         h("h1", {}, name, isVerified(u) && tick()),
         u.username && h("p", { class: "muted" }, "@" + u.username),
+        gifts,
         form || [bio && h("div", { class: "bio" }, tr(bio)),
           u.location && h("p", { class: "info" }, ico("pin"), u.location),
           u.joined && h("p", { class: "info" }, ico("calendar"), w("Joined"), " " + u.joined),
@@ -236,7 +238,7 @@ function settings() {
   const me = state.me || {};
   return [
     h("a", { class: "sgroup who-card", href: "#/u/" + uid() }, avatar(photoOf(me), nameOf(me), 64), h("div", { class: "grow" }, h("b", {}, nameOf(me)), h("small", {}, auth.currentUser.email || "")), h("span", { class: "chev" }, "›")),
-    group(w("Account"), rowLink("#/settings/account", ico("person"), w("Your account")), rowLink("#/wallet", ico("wallet"), "EsarPay"), rowLink("#/verify", ico("shield"), w("Get verified")),
+    group(w("Account"), rowLink("#/settings/account", ico("person"), w("Your account")), rowLink("#/wallet", ico("wallet"), "EsarPay"), rowLink("#/gifts", ico("gift"), w("Gifts")), rowLink("#/verify", ico("shield"), w("Get verified")),
       h("label", { class: "srow" }, h("span", { class: "dot" }, ico("coin")), h("span", { class: "grow" }, w("Currency")), currencySelect())),
     group(w("Security"), rowLink("#/settings/security", ico("lock"), w("Password and security"))),
     group(w("Privacy"), rowLink("#/settings/privacy", ico("shield"), w("Privacy")), rowLink("#/settings/blocked", ico("close"), w("Blocked accounts")),
@@ -338,6 +340,7 @@ export function render() {
   else if (a === "create") view = [h("main", { class: "creating" }, composer())];
   else if (a === "messages") { page = "messages"; view = b ? [h("main", { class: "messages" }, messagesView(b))] : titled(t("messages"), messagesView(b)); }
   else if (a === "wallet") view = titled(w(TITLES[b] || "EsarPay"), esarpay(b));
+  else if (a === "gifts") view = titled(w("Gifts"), giftsPage());
   else if (a === "verify") view = titled(w("Get verified"), verifyPage());
   else if (a === "saved") view = titled(t("saved"), feed({ saved: true }));
   else if (a === "videos") { page = "videos"; view = [h("main", { class: "watching" }, videos())]; }

@@ -6,6 +6,7 @@ import { w, s } from "./words.js";
 import { LIVEKIT_URL, loadSdk } from "./calls.js";
 import { fxRoom, fxSheet } from "./fx.js";
 import { giftSheet, showGift, giftName } from "./wallet.js";
+import { api } from "./api.js";
 
 const TOKEN_URL = "https://esar-notify-server.onrender.com/livekit/token";
 const MAX_AGE = 12 * 3600 * 1000;
@@ -90,12 +91,15 @@ export function liveRoom(id) {
   const ask = h("button", { type: "button", class: "ask", hidden: true }, w("Ask to join"));
   const hear = h("button", { type: "button", class: "hear", hidden: true }, ic("volume"), w("Tap for sound"));
   const input = h("input", { placeholder: s("Say something…"), dir: "auto", maxlength: 300 });
-  const gifting = h("button", { type: "button", class: "giftbtn", hidden: true, "aria-label": s("Send a gift"), onclick: () => giftSheet({ liveId: id }, box) }, ic("gift"));
-  const box = h("div", { class: "liveroom" }, stage, floats, comments,
+  const gifting = h("button", { type: "button", class: "giftbtn", hidden: true, "aria-label": s("Send a gift"), onclick: () => giftSheet({ liveId: id, people: contestants() }, box) }, ic("gift"));
+  const fight = h("button", { type: "button", class: "fightbtn", hidden: true, onclick: () => battleSheet() }, w("Battle"));
+  const board = h("div", { class: "battle", hidden: true });
+  const chat = h("button", { type: "button", class: "chatbtn", "aria-label": s("Show or hide comments"), onclick: () => comments.classList.toggle("off") }, ic("reply"));
+  const box = h("div", { class: "liveroom" }, stage, floats, comments, board,
     h("header", {}, h("div", { class: "grow" }, hostName, title), h("span", { class: "lbadge" }, "LIVE"), viewers,
       h("button", { type: "button", class: "lclose", "aria-label": "close", onclick: () => leave() }, ic("close"))),
     status, ask, hear, requests,
-    h("div", { class: "lreacts" }, tools, EMOJI.map(e => h("button", { type: "button", "aria-label": e, onclick: () => react(e) }, e)), gifting),
+    h("div", { class: "lreacts" }, tools, EMOJI.map(e => h("button", { type: "button", "aria-label": e, onclick: () => react(e) }, e)), chat, fight, gifting),
     h("form", { class: "lsay", onsubmit: e => { e.preventDefault(); say(); } }, input, h("button", { "aria-label": s("Send") }, ic("plane"))));
 
   let room = null, host = false, me = null, myName = "Guest", gone = false, asked = false, onStage = false, over = false;
@@ -115,7 +119,7 @@ export function liveRoom(id) {
   };
   const comment = (name, text) => {
     comments.append(h("p", { dir: "auto" }, h("b", {}, name), text));
-    while (comments.children.length > 40) comments.firstChild.remove();
+    while (comments.children.length > 25) comments.firstChild.remove();
   };
   const send = (data, reliable) => room?.localParticipant.publishData(new TextEncoder().encode(JSON.stringify(data)), { reliable }).catch?.(() => {});
   function react(emoji) { if (!room) return; stats.totalReactions++; float(emoji); send({ type: "reaction", emoji }, false); save(); }
@@ -182,6 +186,39 @@ export function liveRoom(id) {
     return true;
   }
 
+  /* ---------- gift battle: points are added up from the gifts the server recorded ---------- */
+  let battle = null, gifts = [], clock = null;
+  const contestants = () => {
+    if (!battle || Date.now() > battle.end) return [];
+    return Object.entries(battle.players || {}).filter(([k]) => k !== uid());
+  };
+  function drawBattle() {
+    const over = battle && Date.now() > battle.end;
+    if (!battle || Date.now() > battle.end + 20000) { board.hidden = true; clearInterval(clock); clock = null; return; }
+    const score = who => gifts.reduce((a, g) => a + (g.to === who && g.time >= battle.start && g.time <= battle.end ? g.points || 0 : 0), 0);
+    const rows = Object.entries(battle.players || {}).map(([k, name]) => [name, score(k)]).sort((a, b) => b[1] - a[1]);
+    const total = rows.reduce((a, r) => a + r[1], 0), left = Math.max(0, Math.ceil((battle.end - Date.now()) / 1000));
+    const winner = rows[0] && rows[0][1] > (rows[1]?.[1] || 0) ? rows[0][0] : null;
+    board.hidden = false;
+    board.replaceChildren(h("strong", {}, over ? (winner ? `${winner} ${s("wins!")}` : s("It is a draw")) : `${s("Battle")} ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`),
+      ...rows.map(([name, points], i) => h("div", { class: i === 0 && points ? "lead" : "" },
+        h("i", { style: `width:${total ? Math.round(points / total * 100) : 0}%` }), h("span", {}, name), h("b", {}, short(points)))));
+  }
+  function battleSheet() {
+    const start = async minutes => {
+      veil.remove();
+      const players = [...(room?.remoteParticipants.values() || [])].filter(p => p.trackPublications.size).map(p => p.identity.split("_")[0]);
+      if (minutes && !players.length) return toast(s("Add someone to your live first"));
+      try { await api("/store/battle", { liveId: id, minutes, players }); }
+      catch (e) { toast(s(e.message === "need_two" ? "Add someone to your live first" : "That did not work. Try again.")); }
+    };
+    const veil = h("div", { class: "veil", onclick: e => { if (e.target === veil) veil.remove(); } }, h("div", { class: "sheet" }, h("h3", {}, w("Gift battle")),
+      h("p", { class: "muted" }, w("Everyone on screen competes. One Star is one point.")),
+      [3, 5, 10].map(m => h("button", { type: "button", onclick: () => start(m) }, `${m} ${s("minutes")}`)),
+      battle && Date.now() < battle.end ? h("button", { type: "button", onclick: () => start(0) }, w("Stop the battle")) : null));
+    box.append(veil);
+  }
+
   function count() {
     if (!room) return;
     stats.viewerCount = 1 + room.remoteParticipants.size;
@@ -192,6 +229,7 @@ export function liveRoom(id) {
 
   function shut() {
     clearTimeout(saveTimer);
+    clearInterval(clock); clock = null;
     offs.splice(0).forEach(off => off());
     fx?.stop(); fx = null;
     room?.disconnect(); room = null;
@@ -202,7 +240,7 @@ export function liveRoom(id) {
     box.replaceChildren(h("div", { class: "lended" }, h("h2", {}, w("Live ended")),
       host ? [row("Total views", stats.totalViews), row("Peak viewers", stats.peakViewers), row("Reactions", stats.totalReactions), row("Comments", stats.totalComments)]
         : h("p", {}, w("This live has ended")),
-      h("a", { class: "golive", href: "#/live" }, w("Done"))));
+      h("a", { class: "golive", href: "#/live" }, w("Done")), host ? h("a", { class: "golive", href: "#/gifts" }, w("See your gifts")) : null));
   }
   const endRecord = () => update(R("esarLives/" + id), { ...stats, status: "ended", endedAt: Date.now() }).catch(() => {});
   function leave() {
@@ -274,11 +312,20 @@ export function liveRoom(id) {
     }
     count();
     gifting.hidden = host;
+    fight.hidden = !host;
     /* gifts are written by the server, so what shows here was really paid for */
     let shown = null;
     offs.push(onValue(R("liveGifts/" + id), x => {
-      const all = Object.entries(x.val() || {}).sort((a, b) => a[1].time - b[1].time);
-      if (shown) all.filter(([k]) => !shown.has(k)).slice(-5).forEach(([, g]) => { showGift(box, g); comment(String(g.name).slice(0, 60), s("sent") + " " + giftName(g.gift)); });
+      const value = x.val() || {};
+      const all = Object.entries(value).filter(([k]) => k !== "_battle").sort((a, b) => a[1].time - b[1].time);
+      gifts = all.map(([, g]) => g); battle = value._battle || null;
+      if (battle && !clock) clock = setInterval(drawBattle, 1000);
+      drawBattle();
+      if (shown) all.filter(([k]) => !shown.has(k)).slice(-5).forEach(([, g]) => {
+        showGift(box, g);
+        const forWho = battle?.players?.[g.to];
+        comment(String(g.name).slice(0, 60), s("sent") + " " + giftName(g.gift) + (forWho ? " → " + forWho : ""));
+      });
       shown = new Set(all.map(([k]) => k));
     }, () => {}));
     offs.push(onValue(R(`esarLives/${id}/status`), x => { if (x.val() && x.val() !== "live") finished(); }));

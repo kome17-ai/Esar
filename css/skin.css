@@ -102,3 +102,23 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 
 .menu button .ico{width:18px;height:18px;vertical-align:middle}
 .sheet .pinbox{text-align:center;font-size:28px;letter-spacing:.5em;width:100%;margin:12px 0}form.sheet>button{width:100%;margin-top:8px}
+/* live: comments stay low, narrow and see-through */
+.lcomments{right:auto;width:min(64%,320px);bottom:72px;max-height:22%;gap:2px;-webkit-mask:linear-gradient(#0000,#000 35%);mask:linear-gradient(#0000,#000 35%)}
+.lcomments p{background:#0004;border-radius:10px;padding:3px 8px;font-size:12px;line-height:1.35;text-shadow:0 1px 2px #000}
+.lcomments.off{display:none}
+.lreacts{gap:6px;bottom:72px}.lreacts button,.ltools button{width:36px;height:36px;font-size:16px}.ltools{gap:6px;margin-bottom:4px}
+.lreacts .giftbtn{width:42px;height:42px}.lreacts [hidden]{display:none}
+.fightbtn{font-size:10px!important;font-weight:900;background:linear-gradient(135deg,#e0337f,#7b3ff2)!important}
+.battle{position:absolute;z-index:6;top:64px;left:8px;right:8px;display:flex;flex-direction:column;gap:3px;color:#fff;font-size:12px;pointer-events:none}
+.battle strong{align-self:center;background:#000a;border-radius:12px;padding:2px 12px}
+.battle div{position:relative;display:flex;justify-content:space-between;gap:8px;overflow:hidden;background:#0008;border-radius:10px;padding:3px 10px;font-weight:800}
+.battle i{position:absolute;inset:0 auto 0 0;background:#2563eb99;transition:width .4s}.battle .lead i{background:#e0337fcc}
+.battle span,.battle b{position:relative;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.liveroom .requests{top:170px}
+.gifts{overflow-y:auto;min-height:0}.gifts button{position:relative}
+.gifts.page{overflow:visible;grid-template-columns:repeat(3,1fr)}.gifts.page button:disabled{opacity:1}
+.gown{position:absolute;top:4px;right:6px;font-style:normal;font-size:10px;font-weight:900;color:var(--blue2)}.gown[hidden]{display:none}
+.gto{display:flex;gap:6px;overflow-x:auto;flex:none}.gto button{padding:6px 12px;border-radius:16px;background:var(--soft);font-weight:800;white-space:nowrap}.gto button.on{background:var(--blue2);color:#fff}
+.giftcard{display:flex;align-items:center;gap:10px;margin:8px 0;padding:10px 14px;background:var(--card);border:1px solid var(--line);border-radius:18px 6px 18px 6px;text-align:start}
+.giftcard .grow{display:flex;flex-direction:column;font-weight:800}.giftcard small{color:var(--muted);font-weight:600}.giftcard>b{font-size:22px}
+.icard.irow>span+b{font-size:17px;white-space:nowrap}

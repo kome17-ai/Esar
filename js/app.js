@@ -23,7 +23,8 @@ import { pushStart, pushStop } from "./webpush.js";
 import { authView, verifyView, needsVerify, isBusy } from "./auth.js";
 import { assistant, aiCall } from "./assistant.js";
 import { writer, aiBio } from "./aihelp.js";
-import { wallet, verifyPage, finishTopup, currencySelect } from "./wallet.js";
+import { verifyPage, finishTopup, currencySelect } from "./wallet.js";
+import { esarpay, TITLES } from "./esarpay.js";
 import { ready as ratesReady } from "./money.js";
 import { SERVER } from "./api.js";
 
@@ -235,15 +236,15 @@ function settings() {
   const me = state.me || {};
   return [
     h("a", { class: "sgroup who-card", href: "#/u/" + uid() }, avatar(photoOf(me), nameOf(me), 64), h("div", { class: "grow" }, h("b", {}, nameOf(me)), h("small", {}, auth.currentUser.email || "")), h("span", { class: "chev" }, "›")),
-    group(w("Account"), rowLink("#/settings/account", "👤", w("Your account")), rowLink("#/wallet", ico("wallet"), "EsarPay"), rowLink("#/verify", ico("shield"), w("Get verified")),
+    group(w("Account"), rowLink("#/settings/account", ico("person"), w("Your account")), rowLink("#/wallet", ico("wallet"), "EsarPay"), rowLink("#/verify", ico("shield"), w("Get verified")),
       h("label", { class: "srow" }, h("span", { class: "dot" }, ico("coin")), h("span", { class: "grow" }, w("Currency")), currencySelect())),
-    group(w("Security"), rowLink("#/settings/security", "🔒", w("Password and security"))),
-    group(w("Privacy"), rowLink("#/settings/privacy", "🛡️", w("Privacy")), rowLink("#/settings/blocked", "🚫", w("Blocked accounts")),
-      h("label", { class: "srow" }, h("span", { class: "dot" }, "🌐"), h("span", { class: "grow" }, t("language")), langSelect())),
+    group(w("Security"), rowLink("#/settings/security", ico("lock"), w("Password and security"))),
+    group(w("Privacy"), rowLink("#/settings/privacy", ico("shield"), w("Privacy")), rowLink("#/settings/blocked", ico("close"), w("Blocked accounts")),
+      h("label", { class: "srow" }, h("span", { class: "dot" }, ico("globe")), h("span", { class: "grow" }, t("language")), langSelect())),
     group(w("Grow and work"), rowLink("#/ai", ico("ai-spark"), "ESAR AI"), rowLink("#/insights", ico("bars"), w("Insights")), rowLink("#/promote", ico("megaphone"), w("Promotion")), rowLink("#/jobs", ico("brief"), w("Jobs"))),
-    group(w("Notifications"), rowLink("#/notifications", "🔔", w("Notifications"))),
-    group(w("Preferences"), rowLink("#/settings/feed", "📰", w("Feed preferences")), rowLink("#/settings/appearance", "◐", w("Appearance")), rowLink("#/saved", "★", t("saved")), rowLink("#/music/studio", "♫", w("Artist account"))),
-    group(w("Help & information"), rowLink("#/settings/help", "?", w("Help and support")), rowLink("#/settings/about", "ⓘ", w("About Esar"))),
+    group(w("Notifications"), rowLink("#/notifications", ico("bell"), w("Notifications"))),
+    group(w("Preferences"), rowLink("#/settings/feed", ico("sliders"), w("Feed preferences")), rowLink("#/settings/appearance", ico("image"), w("Appearance")), rowLink("#/saved", ico("bookmark"), t("saved")), rowLink("#/music/studio", ico("micro"), w("Artist account"))),
+    group(w("Help & information"), rowLink("#/settings/help", ico("mail"), w("Help and support")), rowLink("#/settings/about", ico("brief"), w("About Esar"))),
     h("button", { class: "sgroup out", onclick: logout }, t("logout"))
   ];
 }
@@ -336,7 +337,7 @@ export function render() {
   else if (a === "u" && b) { if (b === uid()) page = "profile"; view = profile(b); }
   else if (a === "create") view = [h("main", { class: "creating" }, composer())];
   else if (a === "messages") { page = "messages"; view = b ? [h("main", { class: "messages" }, messagesView(b))] : titled(t("messages"), messagesView(b)); }
-  else if (a === "wallet") view = titled("EsarPay", wallet());
+  else if (a === "wallet") view = titled(w(TITLES[b] || "EsarPay"), esarpay(b));
   else if (a === "verify") view = titled(w("Get verified"), verifyPage());
   else if (a === "saved") view = titled(t("saved"), feed({ saved: true }));
   else if (a === "videos") { page = "videos"; view = [h("main", { class: "watching" }, videos())]; }

@@ -26,35 +26,6 @@ export async function finishTopup() {
   catch { toast(s("We are still checking your payment")); }
 }
 
-export function wallet() {
-  const box = h("div", { class: "ins" }, h("p", { class: "muted center" }, "…"));
-  const load = () => Promise.all([get(R("users/" + uid() + "/esarPay")).then(x => x.val() || {}), ready()]).then(([pay]) => {
-    const amount = h("input", { type: "number", inputmode: "decimal", min: "0", step: "any", placeholder: s("Amount") + " (" + currency() + ")" });
-    const add = h("button", { type: "button", class: "payout" }, w("Add money"));
-    add.onclick = async () => {
-      const typed = Number(amount.value), one = convert(1000);
-      const xaf = Math.floor(one ? typed / one * 1000 : typed);
-      if (!(xaf >= 500)) return toast(s("The smallest top up is") + " " + money(500));
-      add.disabled = true;
-      try { const r = await api("/store/topup", { amount: xaf, currency: currency() }); location.assign(r.link); }
-      catch (e) { toast(why(e)); add.disabled = false; }
-    };
-    const list = Object.values(pay.transactions || {}).sort((a, b) => (b.createdAt || b.time || 0) - (a.createdAt || a.time || 0)).slice(0, 30);
-    put(box,
-      h("div", { class: "walletcard" }, h("small", {}, "EsarPay"), h("b", {}, money(pay.balance || 0)), currency() !== "XAF" && h("em", {}, money(pay.balance || 0, "XAF"))),
-      h("div", { class: "icard form" }, h("label", { class: "jf" }, h("span", {}, w("My currency")), currencySelect(load)),
-        h("label", { class: "jf" }, h("span", {}, w("Top up with card or mobile money")), amount), add),
-      h("h2", { class: "ih" }, w("History")),
-      h("div", { class: "icard" }, list.length ? list.map(t => {
-        const out = Number(t.amount) < 0 || ["send", "withdrawal"].includes(t.type);
-        return h("div", { class: "irow" }, h("span", {}, t.description || t.type, h("small", {}, new Date(t.createdAt || t.time).toLocaleDateString())),
-          h("b", { class: out ? "" : "plus" }, (out ? "−" : "+") + money(Math.abs(t.amount))));
-      }) : h("p", { class: "muted" }, w("Nothing yet"))));
-  }).catch(e => { fail(e); put(box, h("button", { type: "button", class: "solid", onclick: load }, w("Try again"))); });
-  load();
-  return box;
-}
-
 export function verifyPage() {
   const box = h("div", { class: "ins" }, h("p", { class: "muted center" }, "…"));
   const load = () => Promise.all([api("/store/config"), ready()]).then(([c]) => {

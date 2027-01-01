@@ -29,18 +29,13 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .h2-tabs a{border:0;border-radius:18px 6px 18px 6px;padding:8px 0 6px}
 .h2-tabs a.on{background:var(--aura);color:#fff;border:0}
 
-/* the shortcut row */
-.launch{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:4px 0 12px}
-.launch a{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
-.launch a>span{width:48px;height:48px;max-width:100%;display:grid;place-items:center;color:#fff;border-radius:18px 6px 18px 6px;background:var(--aura);box-shadow:var(--glow)}
-.launch .ico{width:24px;height:24px}
-.launch small{font-size:10.5px;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.launch .c2>span{background:linear-gradient(135deg,#0e9f8e,#3bd6b0)}
-.launch .c3>span{background:linear-gradient(135deg,#c2730c,#f5b83d)}
-.launch .c4>span{background:linear-gradient(135deg,#7b2fbe,#e0337f)}
-.launch .c5>span{background:linear-gradient(135deg,#127a48,#35c27a)}
-.launch .c6>span{background:linear-gradient(135deg,#1668e3,#35c3ff)}
-.launch .badge[data-badge]{position:absolute;top:-4px;inset-inline-end:2px}
+/* the shortcut row: line icons, the same as the tabs */
+.launch{display:flex;gap:2px;margin:0 0 12px;padding:5px;background:var(--card);border:1px solid var(--line);border-radius:24px 8px 24px 8px;box-shadow:var(--glow)}
+.launch a{position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0;padding:8px 0 6px;color:var(--muted)}
+.launch a>span{display:grid;place-items:center}
+.launch .ico{width:22px;height:22px}
+.launch small{font-size:11px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.launch .badge[data-badge]{position:absolute;top:2px;inset-inline-end:6px}
 
 /* posts */
 .card.post{overflow:visible;position:relative}
@@ -104,3 +99,5 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 @media (prefers-reduced-motion:reduce){.giftshow{animation:none}}
 
 .srow select.lang{max-width:160px;margin-inline-start:auto}.jf select.lang{width:100%;max-width:100%}
+
+.menu button .ico{width:18px;height:18px;vertical-align:middle}

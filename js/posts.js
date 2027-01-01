@@ -52,12 +52,12 @@ export function card(id, data, onGone) {
   const feel = p.feeling && h("span", { class: "muted" }, ` · ${p.feelingEmoji || ""} ${FEELINGS[p.feeling.toLowerCase()] ? t(p.feeling.toLowerCase()) : p.feeling}`);
   const menu = h("div", { class: "menu", hidden: true },
     mine ? h("button", { onclick: () => location.hash = "#/promote/" + id }, "Promote") : null,
-    mine ? h("button", { onclick: () => confirm(t("confirm_del")) && remove(R("posts/" + id)).then(() => onGone(id)).catch(fail) }, "🗑 " + t("delete"))
+    mine ? h("button", { onclick: () => confirm(t("confirm_del")) && remove(R("posts/" + id)).then(() => onGone(id)).catch(fail) }, ic("trash"), " ", t("delete"))
       : [h("button", { onclick: () => { menu.hidden = true; giftSheet({ postId: id }); } }, ic("gift"), " ", w("Send a gift")),
-         h("button", { onclick: () => { state.hidden[id] = true; set(R(`users/${uid()}/hiddenPosts/${id}`), true).catch(fail); onGone(id); } }, "🙈 " + t("hide_p")),
-         h("button", { onclick: () => { menu.hidden = true; set(R(`reports/${id}/${uid()}`), { uid: uid(), time: Date.now() }).then(() => toast(t("reported"))).catch(fail); } }, "🚩 " + t("report"))]);
+         h("button", { onclick: () => { state.hidden[id] = true; set(R(`users/${uid()}/hiddenPosts/${id}`), true).catch(fail); onGone(id); } }, ic("close"), " ", t("hide_p")),
+         h("button", { onclick: () => { menu.hidden = true; set(R(`reports/${id}/${uid()}`), { uid: uid(), time: Date.now() }).then(() => toast(t("reported"))).catch(fail); } }, ic("shield"), " ", t("report"))]);
   const head = h("header", {}, face,
-    h("div", { class: "grow" }, h("div", {}, who, feel), h("small", { class: "muted" }, "🕘 " + ago(p.time), p.location ? " · 📍 " + p.location : "")),
+    h("div", { class: "grow" }, h("div", {}, who, feel), h("small", { class: "muted" }, ago(p.time), p.location ? " · " + p.location : "")),
     h("button", { class: "icon", "aria-label": "menu", onclick: () => menu.hidden = !menu.hidden }, "⋮"), menu);
 
   const title = p.title_en && p.title_en !== textOf(p) ? tr(p.title_en, "txt title") : null;

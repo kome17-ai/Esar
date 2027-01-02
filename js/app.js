@@ -28,6 +28,7 @@ import { verifyPage, finishTopup, currencySelect } from "./wallet.js";
 import { esarpay, TITLES } from "./esarpay.js";
 import { ready as ratesReady } from "./money.js";
 import { SERVER } from "./api.js";
+import { payOpen, paySoon, refreshPay } from "./paygate.js";
 
 document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }), h("link", { rel: "stylesheet", href: "css/skin.css" }));
 /* wake the free server early, so calls, gifts and payments do not wait for it */
@@ -317,6 +318,7 @@ const nav = page => h("nav", { class: "dock" },
     h("a", { href, class: page === key ? "on" : "", "data-tab": key }, ico(icon), h("span", {}, name),
       key === "messages" ? h("i", { class: "badge", hidden: !unread }, String(unread)) : badge(key))));
 
+let lastPage = "#/";
 export function render() {
   if (isBusy()) return;
   state.subs.splice(0).forEach(off => off());
@@ -326,6 +328,8 @@ export function render() {
   if (!auth.currentUser) { root.replaceChildren(...(a === "policy" ? [h("main", {}, policy())] : authView(a))); return; }
   if (needsVerify()) { root.replaceChildren(...verifyView()); return; }
   if (!state.me) return;
+  if (a === "wallet" && !payOpen()) { paySoon(); history.replaceState(null, "", location.pathname + lastPage); return render(); }
+  if (a !== "wallet") lastPage = location.hash || "#/";
   let page = "other", view;
   if (a === "u" && b && (c === "followers" || c === "following")) view = titled(w(c === "followers" ? "Followers" : "Following"), followList(b, c));
   else if (a === "tag" && b) view = titled(w("Hashtag"), [tagHeader(decodeURIComponent(b).toLowerCase()), feed({ tag: decodeURIComponent(b).toLowerCase() })]);
@@ -375,6 +379,7 @@ export async function enter() {
     state.me = p.val() || {}; state.tags = state.me.followedTags || {}; state.saved = sv.val() || {}; state.hidden = hd.val() || {};
     feedPrefs.following(fo.val() || {}, me);
   } catch (e) { fail(e); state.me = {}; }
+  refreshPay();
   leave = presenceStart(me);
   stop.push(() => leave(), watchCalls(), startBadges(me),
     onValue(R("users/" + me), x => { state.me = x.val() || {}; state.tags = state.me.followedTags || {}; }),

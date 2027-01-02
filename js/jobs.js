@@ -21,7 +21,7 @@ const countryName = c => { try { names ||= new Intl.DisplayNames([lang(), "en"],
 const flag = c => c ? String.fromCodePoint(...[...c].map(x => 127397 + x.charCodeAt(0))) : "";
 const place = x => [x.city, x.country && countryName(x.country)].filter(Boolean).join(", ");
 const ago = t => { const d = Math.floor((Date.now() - t) / 86400000); return d < 1 ? s("Today") : d + " " + s("days ago"); };
-const salary = j => { const f = n => Number(n).toLocaleString(); return `${j.currency} ${f(j.min)}${j.max ? " – " + f(j.max) : ""} / ${s(j.per)}`; };
+const salary = j => { const f = n => Number(n).toLocaleString(document.documentElement.lang || undefined); return `${j.currency} ${f(j.min)}${j.max ? " – " + f(j.max) : ""} / ${s(j.per)}`; };
 
 const note = t => h("p", { class: "muted" }, w(t));
 const title = t => h("h2", { class: "ih" }, w(t));
@@ -146,7 +146,7 @@ const views = {
     if (!c) return el.append(box("wk-hero small", h("h2", {}, w("Register your company")), h("p", {}, w("1. Register  2. Get approved  3. Choose a plan  4. Hire"))), form);
     const desk = active ? (await api("/jobs/desk")).list : [];
     el.append(box("wk-hero small", h("small", {}, w(COMPANY[c.status])), h("h2", {}, c.name),
-      h("p", {}, active ? [me.plans.find(p => p.id === c.plan)?.name, " · ", w("until"), " " + new Date(c.paidUntil).toLocaleDateString()] : w(c.status === "approved" ? "Choose a plan to start hiring." : "We check every company before it can hire.")),
+      h("p", {}, active ? [me.plans.find(p => p.id === c.plan)?.name, " · ", w("until"), " " + new Date(c.paidUntil).toLocaleDateString(document.documentElement.lang || undefined)] : w(c.status === "approved" ? "Choose a plan to start hiring." : "We check every company before it can hire.")),
       c.status === "approved" ? go(active ? "Manage plan" : "Choose a plan", "#/jobs/plans", "btn") : null),
       active && c.status === "approved" ? go("Post a job", "#/jobs/post") : "",
       ...desk.map(x => panel(h("b", {}, x.title), h("small", { class: "wk-meta" }, x.applicants + " " + s("applicants") + (x.waiting ? " · " + x.waiting + " " + s("new") : "") + (x.open ? "" : " · " + s("Closed"))),
@@ -223,7 +223,7 @@ const views = {
       note("Check the registration number, website and email before you approve."),
       ...(r.list.length ? r.list.map(c => panel(h("b", {}, c.name), h("small", { class: "wk-meta" }, flag(c.country), " ", place(c), " · ", c.industry),
         h("p", { class: "muted" }, w("Registration"), ": " + c.regNumber), h("p", { class: "muted" }, c.email + (c.phone ? " · " + c.phone : "")), h("p", { class: "wk-text" }, c.about),
-        h("p", {}, h("b", {}, w(COMPANY[c.status])), c.paidUntil > Date.now() ? ` · ${c.plan} → ${new Date(c.paidUntil).toLocaleDateString()}` : ""),
+        h("p", {}, h("b", {}, w(COMPANY[c.status])), c.paidUntil > Date.now() ? ` · ${c.plan} → ${new Date(c.paidUntil).toLocaleDateString(document.documentElement.lang || undefined)}` : ""),
         c.reports.map(t => h("p", { class: "wk-declined" }, t)),
         box("chips", safe(c.website) ? h("a", { class: "chip", href: c.website, target: "_blank", rel: "noopener" }, w("Website")) : null,
           c.status !== "approved" ? button("Approve", act(c.id, "approve"), "chip") : null,

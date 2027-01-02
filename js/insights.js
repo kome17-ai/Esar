@@ -96,7 +96,7 @@ export function insights() {
       ...head(w("Payout history"), w("Money is paid into your EsarPay")),
       h("div", { class: "icard" }, h("div", { class: "irow" }, h("span", {}, w("EsarPay balance")), h("b", {}, money(n.balance))),
         n.history.length ? n.history.slice(0, 20).map(t => h("div", { class: "irow" },
-          h("span", {}, w(t.type === "creator_earnings" ? "Creator payout" : "Promotion refund"), h("small", {}, new Date(t.createdAt).toLocaleDateString())),
+          h("span", {}, w(t.type === "creator_earnings" ? "Creator payout" : "Promotion refund"), h("small", {}, new Date(t.createdAt).toLocaleDateString(document.documentElement.lang || undefined))),
           h("b", { class: "plus" }, "+" + money(t.amount))))
           : h("p", { class: "muted" }, w("No payouts yet"))),
       ...head(w("Content performance"), w("Your best-performing content in the last 30 days")),

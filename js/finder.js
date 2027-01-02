@@ -36,7 +36,7 @@ const km = (a, b) => {
   return Math.sqrt(x * x + y * y) * 6371;
 };
 
-const fcfa = n => Number(n).toLocaleString() + " FCFA";
+const fcfa = n => Number(n).toLocaleString(document.documentElement.lang || undefined) + " FCFA";
 const stockRow = (i, buy) => h("div", { class: "irow" },
   h("span", {}, i.name, h("small", {}, i.price ? fcfa(i.price) : "")),
   h("span", { class: "stock " + (!i.fresh ? "old" : i.inStock ? "in" : "out") },
@@ -129,7 +129,7 @@ function pharmacyScreen(box) {
       if (whatsappBot) extras.push(panel(note("Update your stock from your registered WhatsApp number."), h("a", { class: "chip", target: "_blank", rel: "noopener", href: "https://wa.me/" + whatsappBot + "?text=help" }, ic("chat"), w("Update by WhatsApp"))));
       if (pay) extras.push(panel(
         h("p", {}, w("Feature my pharmacy for 30 days"), " · " + fcfa(featurePrice)),
-        p.featuredUntil > Date.now() ? h("p", { class: "muted" }, w("Featured until"), " " + new Date(p.featuredUntil).toLocaleDateString()) : null,
+        p.featuredUntil > Date.now() ? h("p", { class: "muted" }, w("Featured until"), " " + new Date(p.featuredUntil).toLocaleDateString(document.documentElement.lang || undefined)) : null,
         button("Pay with EsarPay", async () => {
           const secret = await askPin();
           if (!secret) return;

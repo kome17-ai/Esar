@@ -33,6 +33,6 @@ const dict = {};
 const words = code => dict[code] ||= L[code][1].split("|");
 export const lang = () => current;
 export const langName = code => new Intl.DisplayNames(["en"], { type: "language" }).of(code);
-export function setLang(code) { if (!L[code]) return; current = code; try { localStorage.setItem("esar-lang", code); } catch {} }
+export function setLang(code) { if (!L[code]) return; current = code; try { localStorage.setItem("esar-lang", code); } catch {} dispatchEvent(new Event("esar-lang")); }
 export function t(key) { const i = KEYS.indexOf(key); return words(current)[i] ?? words("en")[i] ?? key; }
 export const check = () => Object.keys(L).map(c => [c, words(c).length - KEYS.length]).filter(x => x[1]);

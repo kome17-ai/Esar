@@ -223,7 +223,7 @@ export function assistant() {
   function history() {
     const rows = sorted(chats).map(c => h("div", { class: "ai-row" + (c.id === chat.id ? " on" : "") },
       h("button", { type: "button", class: "ai-open", onclick: () => { if (!busy) { chat = c; live = []; atts = []; drawTray(); draw(); } close(); } },
-        c.pinned ? ic("pin") : null, h("span", {}, c.title || "ESAR AI"), h("small", {}, new Date(c.updated).toLocaleDateString())),
+        c.pinned ? ic("pin") : null, h("span", {}, c.title || "ESAR AI"), h("small", {}, new Date(c.updated).toLocaleDateString(document.documentElement.lang || undefined))),
       h("button", { type: "button", class: "ai-dotsbtn", "aria-label": "menu", onclick: () => menu(c) }, "⋮")));
     open(h("button", { type: "button", class: "ai-new", onclick: fresh }, "+ " + fr("Nouveau chat", "New chat")),
       h("small", { class: "ai-label" }, fr("CONVERSATIONS", "CHATS")), rows.length ? rows : h("p", { class: "muted" }, fr("Aucune conversation pour l'instant", "No chats yet")));

@@ -1,7 +1,7 @@
 /* Words for the screens that copy the app. English and French are written here; the other
    languages go through the same translator as posts. */
 import { lang } from "./i18n.js";
-import { label } from "./translate.js";
+import { addWords, say } from "./autotr.js";
 
 const FR = {
   "This profile picture is locked": "Cette photo de profil est verrouillée",
@@ -348,7 +348,6 @@ const FR = {
   "Connect. Discover. Share.": "Connecter. Découvrir. Partager."
 };
 
-/* a piece of text to put on the page */
-export const w = en => lang() === "en" ? en : lang() === "fr" ? FR[en] || en : label(en);
-/* a plain string, for placeholders */
-export const s = en => lang() === "fr" ? FR[en] || en : en;
+addWords("fr", FR);
+export const w = en => say(en);
+export const s = en => say(en);

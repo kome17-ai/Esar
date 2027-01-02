@@ -39,7 +39,7 @@ export function verifyPage() {
     } }, h("span", {}, w(title)), h("b", {}, money(c.plans[plan].price)), plan === "year" && h("em", {}, w("2 months free")));
     put(box,
       h("div", { class: "walletcard" }, tick(), h("b", {}, w(c.verified ? "You are verified" : "Get verified")),
-        h("em", {}, c.verifiedUntil ? s("Active until") + " " + new Date(c.verifiedUntil).toLocaleDateString() : s("A blue badge beside your name, everywhere on Esar."))),
+        h("em", {}, c.verifiedUntil ? s("Active until") + " " + new Date(c.verifiedUntil).toLocaleDateString(document.documentElement.lang || undefined) : s("A blue badge beside your name, everywhere on Esar."))),
       (!c.verified || c.verifiedUntil) && [buy("month", "1 month"), buy("year", "1 year")],
       h("div", { class: "icard irow" }, h("span", {}, w("EsarPay balance")), h("b", {}, money(c.balance))),
       h("a", { class: "payout promo", href: "#/wallet" }, w("Add money")));

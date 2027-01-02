@@ -31,7 +31,7 @@ export function promote(chosen) {
       return h("div", { class: "icard" },
         h("div", { class: "irow" }, h("strong", {}, post?.title || "Post"), h("span", { class: "pill " + p.status }, w(p.status === "active" ? "Active" : p.status === "completed" ? "Completed" : "Ended"))),
         h("div", { class: "goal" }, h("div", {}, h("span", {}, w("Reached")), h("b", {}, `${short(done)} / ${short(all)}`)), h("i", {}, h("u", { style: `width:${Math.min(100, done / all * 100)}%` }))),
-        h("p", { class: "muted" }, money(p.displayCost ?? p.cost, p.displayCurrency || "XAF"), " • " + new Date(p.createdAt).toLocaleDateString(),
+        h("p", { class: "muted" }, money(p.displayCost ?? p.cost, p.displayCurrency || "XAF"), " • " + new Date(p.createdAt).toLocaleDateString(document.documentElement.lang || undefined),
           p.refundedAmount ? [" • ", w("Refunded"), " " + money(p.refundedAmount, "XAF")] : null));
     }) : [h("div", { class: "icard muted" }, w("No promotions yet"))]));
   }).catch(() => put(mine, h("div", { class: "icard muted" }, w("Your promotions could not load"))));

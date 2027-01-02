@@ -10,7 +10,7 @@ const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(x 
 const ERRORS = { wrong_pin: "Wrong PIN", pin_locked: "Too many wrong tries. Your PIN is locked for now.", pin_not_set: "Set a transaction PIN first", insufficient_balance: "Not enough EsarPay balance.", topup_not_ready: "Top up is not open yet.", invalid_amount: "That amount is not allowed.",
   "user not found": "No one was found with that name.", "cannot send to yourself": "You cannot send to yourself.", invalid_request: "Check what you typed.",
   bad_key: "That is not a valid API key.", bad_secret: "That is not a valid API secret.", admin_only: "Only the owner can open this.", too_many_requests: "Too many attempts. Wait a minute." };
-const why = e => s(ERRORS[e.message] || "That did not work. Try again.");
+const why = e => e.message.startsWith("Payment provider: ") ? e.message : s(ERRORS[e.message] || "That did not work. Try again.");
 const pay = () => get(R("users/" + uid() + "/esarPay")).then(x => x.val() || {});
 /* the person types in their own currency; EsarPay counts FCFA */
 const toXaf = typed => { const one = convert(1000); return Math.floor(one ? typed / one * 1000 : typed); };
@@ -54,7 +54,7 @@ function history(data, limit) {
   return h("div", { class: "icard" }, list.length ? list.map(t => {
     const out = Number(t.amount) < 0 || ["send", "withdrawal"].includes(t.type);
     const label = t.description || { send: "Money sent", receive: "Money received", deposit: "Top up", withdrawal: "Withdrawal" }[t.type] || t.type;
-    return h("div", { class: "irow" }, h("span", {}, w(label), h("small", {}, new Date(t.createdAt || t.time).toLocaleDateString(), t.status && t.status !== "completed" ? " · " + s(t.status) : "", t.note ? " · " + t.note : "")),
+    return h("div", { class: "irow" }, h("span", {}, w(label), h("small", {}, new Date(t.createdAt || t.time).toLocaleDateString(document.documentElement.lang || undefined), t.status && t.status !== "completed" ? " · " + s(t.status) : "", t.note ? " · " + t.note : "")),
       h("b", { class: out ? "" : "plus" }, (out ? "−" : "+") + money(Math.abs(t.amount))));
   }) : h("p", { class: "muted" }, w("No transactions yet")));
 }
@@ -119,7 +119,7 @@ const SCREENS = {
     const got = (await get(query(R("notifications/" + uid()), orderByChild("type"), equalTo("payment_request")))).val() || {};
     const list = Object.values(got).sort((a, b) => b.time - a.time);
     put(box, h("div", { class: "icard" }, list.length ? list.map(n => h("div", { class: "irow" },
-      h("span", {}, (n.senderName || "Esar") + " " + s("requested") + " " + money(n.amount), h("small", {}, new Date(n.time).toLocaleDateString())),
+      h("span", {}, (n.senderName || "Esar") + " " + s("requested") + " " + money(n.amount), h("small", {}, new Date(n.time).toLocaleDateString(document.documentElement.lang || undefined))),
       h("a", { class: "have", href: "#/wallet/send" }, w("Pay")))) : h("p", { class: "muted" }, w("No requests"))));
   },
   async withdraw(box, data) {
@@ -200,7 +200,7 @@ const SCREENS = {
           toast(s("Saved")); again();
         })),
       a.last ? h("div", { class: "icard" }, h("p", {}, h("strong", {}, w("Last answer from the payment provider"))),
-        h("p", { class: "muted" }, `${a.last.step} · ${a.last.status} · ${new Date(a.last.time).toLocaleString()}`), h("pre", { class: "raw" }, a.last.body)) : null,
+        h("p", { class: "muted" }, `${a.last.step} · ${a.last.status} · ${new Date(a.last.time).toLocaleString(document.documentElement.lang || undefined)}`), h("pre", { class: "raw" }, a.last.body)) : null,
       h("h2", { class: "ih" }, w("Withdrawals to pay")),
       a.pending.length ? a.pending.map(p => h("div", { class: "icard" },
         h("div", { class: "irow" }, h("strong", {}, p.account?.name || p.name), h("b", {}, money(p.amount, "XAF"))),

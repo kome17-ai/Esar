@@ -192,3 +192,11 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .wk .icard>.wk-pay{font-size:15px!important}
 .wk .wk-form label.wk-check{display:flex;flex-direction:row;justify-content:flex-start;text-align:start}
 .wk .wk-check input{width:20px;height:20px;flex:none;margin:0}
+img.av{pointer-events:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.pav>.av{cursor:pointer}
+.photoview{position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(0,0,0,.94);color:#fff;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.pv-img{width:min(92vw,520px);aspect-ratio:1;border-radius:24px 8px 24px 8px;background:center/cover no-repeat}
+.pv-mark{position:absolute;inset:0;display:flex;flex-wrap:wrap;align-content:space-around;justify-content:space-around;pointer-events:none;overflow:hidden}
+.pv-mark span{padding:18px;transform:rotate(-30deg);opacity:.2;font-size:14px;font-weight:700;color:#fff;text-shadow:0 0 3px #000}
+.pv-close{padding:10px 26px;border:1px solid #666;border-radius:18px 6px 18px 6px;background:none;color:#fff;font:inherit}
+@media print{.photoview,.pav{display:none}}

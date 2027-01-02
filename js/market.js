@@ -1,7 +1,7 @@
 import { money as local } from "./money.js";
 /* ESAR Market on the web. Uses the same marketplaceProducts and marketplaceSellers records as the Android app. */
 import { R, get, set, push } from "./fb.js";
-import { h, safe, fail, toast, user, nameOf, avatar, pick, upload, ic, state, uid } from "./ui.js";
+import { photoOf, h, safe, fail, toast, user, nameOf, avatar, pick, upload, ic, state, uid } from "./ui.js";
 import { w, s } from "./words.js";
 import { deliver } from "./chat.js";
 import { writer, ask } from "./aihelp.js";
@@ -202,7 +202,7 @@ function mine(data) {
   const me = state.me || {}, seller = data.sellers[uid()], approved = seller?.verificationStatus === "approved" && isVerified(seller);
   const link = (href, icon, name) => h("a", { href }, ic(icon), h("span", {}, w(name)));
   return [header(w("My Market")),
-    block(null, h("div", { class: "mme" }, avatar(safe(me.photoUrl || me.profilePhoto), nameOf(me), 52), h("b", {}, nameOf(me)))),
+    block(null, h("div", { class: "mme" }, avatar(photoOf(me), nameOf(me), 52), h("b", {}, nameOf(me)))),
     h("div", { class: "mquick" }, link("#/market/fav", "heart", "Favourites"), link("#/market/history", "clock", "History"), link("#/market/cart", "cart", "Cart")),
     block(w("Sell on ESAR"), approved
       ? [h("a", { class: "mbtn orange", href: "#/market/sell" }, w("Add a product")), h("a", { class: "mbtn line", href: "#/market/s/" + uid() }, w("My store"))]

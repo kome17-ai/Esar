@@ -1,7 +1,7 @@
 import { giftsPage, giftCard } from "./gifts.js";
 import { auth, R, get, set, update, onValue, query, orderByKey, limitToLast } from "./fb.js";
 import { onAuthStateChanged, signOut, sendEmailVerification, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { logo, h, safe, fail, toast, user, nameOf, realName, isVerified, tick, photoOf, avatar, ago, pick, upload, notify, state, uid } from "./ui.js";
+import { unlock, logo, h, safe, fail, toast, user, nameOf, realName, isVerified, tick, photoOf, avatar, ago, pick, upload, notify, state, uid } from "./ui.js";
 import { t, lang, setLang, LANGS } from "./i18n.js";
 import { tr } from "./translate.js";
 import { w, s } from "./words.js";
@@ -27,7 +27,8 @@ import { writer, aiBio } from "./aihelp.js";
 import { verifyPage, finishTopup, currencySelect } from "./wallet.js";
 import { esarpay, TITLES } from "./esarpay.js";
 import { ready as ratesReady } from "./money.js";
-import { SERVER } from "./api.js";
+import { SERVER, api } from "./api.js";
+import { viewPhoto } from "./photoview.js";
 import { finder } from "./finder.js";
 import { payOpen, paySoon, refreshPay } from "./paygate.js";
 
@@ -154,6 +155,7 @@ function profile(id) {
     toast(t("uploading"));
     try {
       const url = (await upload(f, "image")).secure_url;
+      if (keys.includes("photoUrl") && u.photoLocked) { await api("/privacy/photo", { url }); u.lockedView = url; return draw(); }
       await update(R("users/" + uid()), Object.fromEntries(keys.map(k => [k, url])));
     } catch (e) { fail(e); }
   };
@@ -203,7 +205,7 @@ function profile(id) {
         mine && h("button", { class: "over cam", "aria-label": t("cover"), onclick: () => setImage(["coverUrl", "coverPhoto"]) }, ico("camera"))),
       h("div", { class: "pbody" },
         h("div", { class: "prow" },
-          h("div", { class: "pav" }, avatar(photoOf(u), name, 112), mine && h("button", { class: "camdot", "aria-label": t("avatar"), onclick: () => setImage(["photoUrl", "profilePhoto", "profileImage"]) }, ico("camera"))),
+          h("div", { class: "pav", onclick: e => { if (!e.target.closest("button")) viewPhoto(u); } }, avatar(photoOf(u), name, 112), mine && h("button", { class: "camdot", "aria-label": t("avatar"), onclick: () => setImage(["photoUrl", "profilePhoto", "profileImage"]) }, ico("camera"))),
           h("div", { class: "pbtns" }, mine
             ? [h("button", { class: "solid", onclick: () => { editing = true; draw(); } }, w("Edit profile")),
                h("button", { class: "circle", "aria-label": t("share"), onclick: share }, ico("up")),
@@ -221,12 +223,12 @@ function profile(id) {
           mine && !isVerified(u) && h("a", { class: "getv", href: "#/verify" }, ico("shield"), w("Get verified")),
           mine && h("div", { class: "igrid" }, h("a", { class: "insbtn", href: "#/insights" }, ico("bars"), w("Insights")), h("a", { class: "insbtn", href: "#/promote" }, ico("megaphone"), w("Promote")))]),
       h("div", { class: "pcounts" }, h("a", { href: `#/u/${id}/following` }, h("b", {}, String(Object.keys(following).length)), h("span", {}, t("following"))), h("a", { href: `#/u/${id}/followers` }, h("b", {}, String(Object.keys(followers).length)), h("span", {}, t("followers")))),
-      followedBy(),
+      followedBy() || "",
       h("div", { class: "ptabs" }, tabBtn("posts", t("posts")), tabBtn("reels", w("Reels")), tabBtn("media", w("Media")), tabBtn("likes", w("Likes"))));
   }
   const redraw = () => { if (!editing) draw(); };
   state.subs.push(
-    onValue(R("users/" + id), x => { u = x.val() || {}; user(id, true); redraw(); }, fail),
+    onValue(R("users/" + id), x => { u = x.val() || {}; redraw(); user(id, true).then(v => { if (v.lockedView && u.photoLocked) { u.lockedView = v.lockedView; redraw(); } }); }, fail),
     onValue(R("followers/" + id), x => { followers = x.val() || {}; redraw(); }),
     onValue(R("following/" + id), x => { following = x.val() || {}; redraw(); }));
   show("posts");
@@ -276,7 +278,17 @@ const PAGES = {
       h("button", { class: "wide solid", onclick: () => sendPasswordResetEmail(auth, user.email).then(() => toast(t("reset_sent"))).catch(fail) }, w("Change password")),
       h("button", { class: "wide solid ghost", onclick: logout }, t("logout"))];
   }],
-  privacy: ["Privacy", () => [inApp(), h("a", { class: "sgroup pad", href: "#/policy" }, t("privacy"))]],
+  privacy: ["Privacy", () => {
+    const lock = h("input", { type: "checkbox", class: "switch", checked: !!state.me?.photoLocked, onchange: async () => {
+      lock.disabled = true;
+      try { await api("/privacy/lock", { locked: lock.checked }); toast(s("Saved")); }
+      catch { lock.checked = !lock.checked; toast(s("Something went wrong. Try again.")); }
+      lock.disabled = false;
+    } });
+    return [h("div", { class: "sgroup" }, h("label", { class: "srow" }, h("span", { class: "dot" }, ico("lock")), h("span", { class: "grow" }, w("Lock my profile picture")), lock)),
+      h("p", { class: "muted" }, w("Only people you follow can view it. Others see your initial.")),
+      h("a", { class: "sgroup pad", href: "#/policy" }, t("privacy"))];
+  }],
   blocked: ["Blocked accounts", () => inApp()],
   help: ["Help and support", () => inApp()],
   feed: ["Feed preferences", () => {
@@ -385,7 +397,7 @@ export async function enter() {
   refreshPay();
   leave = presenceStart(me);
   stop.push(() => leave(), watchCalls(), startBadges(me),
-    onValue(R("users/" + me), x => { state.me = x.val() || {}; state.tags = state.me.followedTags || {}; }),
+    onValue(R("users/" + me), x => { state.me = x.val() || {}; state.tags = state.me.followedTags || {}; unlock(me, state.me).then(v => { if (v.lockedView) state.me.lockedView = v.lockedView; }); }),
     onValue(R("following/" + me), x => feedPrefs.following(x.val() || {}, me)),
     onValue(R("chats/" + me), x => {
       unread = 0; x.forEach(c => {

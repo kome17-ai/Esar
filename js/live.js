@@ -1,7 +1,7 @@
 /* Esar Live: the same "esarLives" records and LiveKit rooms as the Android app. */
 import { auth, R, get, set, update, onValue, query, orderByChild, equalTo } from "./fb.js";
 import { onDisconnect } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js";
-import { h, safe, toast, fail, user, nameOf, photoOf, avatar, state, uid, ic } from "./ui.js";
+import { copyPhoto, h, safe, toast, fail, user, nameOf, photoOf, avatar, state, uid, ic } from "./ui.js";
 import { w, s } from "./words.js";
 import { LIVEKIT_URL, loadSdk } from "./calls.js";
 import { fxRoom, fxSheet } from "./fx.js";
@@ -73,7 +73,7 @@ function goLiveSheet() {
       old.forEach(c => { if (c.val().hostUid === me && c.val().status === "live") ended.push(update(R("esarLives/" + c.key), { status: "ended", endedAt: Date.now() })); });
       await Promise.all(ended);
       const id = [...crypto.getRandomValues(new Uint8Array(6))].map(n => n.toString(16).padStart(2, "0")).join("");
-      await set(R("esarLives/" + id), { liveId: id, hostUid: me, channelId: me, hostName: nameOf(u), hostUsername: u?.username || "", hostPhoto: photoOf(u) || "",
+      await set(R("esarLives/" + id), { liveId: id, hostUid: me, channelId: me, hostName: nameOf(u), hostUsername: u?.username || "", hostPhoto: copyPhoto(u) || "",
         title: input.value.trim() || "Esar Live", status: "live", createdAt: Date.now(),
         totalViews: 0, peakViewers: 0, viewerCount: 1, totalComments: 0, totalReactions: 0, totalGifts: 0, totalCoins: 0 });
       close();

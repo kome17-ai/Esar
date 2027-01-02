@@ -4,6 +4,10 @@ import { lang } from "./i18n.js";
 import { label } from "./translate.js";
 
 const FR = {
+  "This profile picture is locked": "Cette photo de profil est verrouillée",
+  "Close": "Fermer",
+  "Lock my profile picture": "Verrouiller ma photo de profil",
+  "Only people you follow can view it. Others see your initial.": "Seules les personnes que vous suivez peuvent la voir. Les autres voient votre initiale.",
   "Work for everyone, everywhere": "Du travail pour tous, partout",
   "Find local, remote and daily work from your phone.": "Trouvez un travail local, à distance ou à la journée avec votre téléphone.",
   "I am looking for work": "Je cherche du travail",

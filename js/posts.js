@@ -1,6 +1,6 @@
 import { giftSheet } from "./wallet.js";
 import { R, get, set, push, remove, onValue, runTransaction, query, orderByKey, orderByChild, equalTo, limitToLast } from "./fb.js";
-import { h, safe, toast, fail, user, isVerified, tick, nameOf, realName, myself, photoOf, avatar, ago, pick, upload, videoInfo, notify, state, uid, ic } from "./ui.js";
+import { copyPhoto, h, safe, toast, fail, user, isVerified, tick, nameOf, realName, myself, photoOf, avatar, ago, pick, upload, videoInfo, notify, state, uid, ic } from "./ui.js";
 import { t } from "./i18n.js";
 import { tr } from "./translate.js";
 import { w, s } from "./words.js";
@@ -144,7 +144,7 @@ function composeComment(path, onSent, placeholder) {
     try {
       const imageUrl = file ? (await upload(file, "image")).secure_url : "";
       const me = await myself();
-      await set(push(R(path)), { uid: uid(), authorUid: uid(), username: nameOf(me), profileImage: photoOf(me), text, imageUrl, time: Date.now() });
+      await set(push(R(path)), { uid: uid(), authorUid: uid(), username: nameOf(me), profileImage: copyPhoto(me), text, imageUrl, time: Date.now() });
       input.value = ""; file = null; clip.classList.remove("on"); onSent(text);
     } catch (err) { fail(err); }
     send.disabled = false;
@@ -296,7 +296,7 @@ export function composer() {
     sending = true; ready(); btn.textContent = t("uploading");
     if (!(await allowed(body))) { sending = false; btn.textContent = t("post"); ready(); return; }
     try {
-      const me = await myself(), id = push(R("posts")).key, name = nameOf(me), photo = photoOf(me);
+      const me = await myself(), id = push(R("posts")).key, name = nameOf(me), photo = copyPhoto(me);
       const post = {
         title_en: body, title_fr: body, description_en: body, description_fr: body, post_text: body, category: "Post", time: Date.now(),
         uid: uid(), author_uid: uid(), authorUid: uid(), username: me.username || "", authorUsername: me.username || "",

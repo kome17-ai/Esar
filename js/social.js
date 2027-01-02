@@ -1,6 +1,6 @@
 /* Status updates, people lists, search and groups */
 import { R, get, set, push, remove, onValue, query, orderByKey, limitToLast } from "./fb.js";
-import { h, safe, fail, toast, user, nameOf, photoOf, avatar, ago, pick, upload, notify, isVerified, tick, state, uid, ic } from "./ui.js";
+import { copyPhoto, h, safe, fail, toast, user, nameOf, photoOf, avatar, ago, pick, upload, notify, isVerified, tick, state, uid, ic } from "./ui.js";
 import { w, s } from "./words.js";
 import { feed, media, commentBox } from "./posts.js";
 import { deliver } from "./chat.js";
@@ -194,7 +194,7 @@ function groupComposer(g, admin) {
     if (!(await allowed(body))) { btn.disabled = false; return; }
     try {
       const me = state.me || {};
-      const post = { authorUid: uid(), authorName: nameOf(me), photo: photoOf(me), text: body, time: Date.now(), mediaType: "none", mediaUrl: "" };
+      const post = { authorUid: uid(), authorName: nameOf(me), photo: copyPhoto(me), text: body, time: Date.now(), mediaType: "none", mediaUrl: "" };
       if (file) {
         toast(s("Uploading…"));
         const video = file.type.startsWith("video");

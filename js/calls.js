@@ -1,6 +1,6 @@
 /* Voice and video calls. They use the same "calls" records and LiveKit rooms as the Android app. */
 import { auth, R, get, set, push, update, remove, onValue, query, orderByChild, equalTo, limitToLast } from "./fb.js";
-import { h, toast, user, nameOf, photoOf, avatar, notify, state, uid, ic } from "./ui.js";
+import { copyPhoto, h, toast, user, nameOf, photoOf, avatar, notify, state, uid, ic } from "./ui.js";
 import { w, s } from "./words.js";
 import { fxRoom, fxSheet } from "./fx.js";
 
@@ -240,8 +240,8 @@ export async function startCall(other, video) {
   controls(c);
   let token;
   try {
-    await set(node, { callId: c.id, callerId: uid(), callerName: nameOf(state.me), callerPhoto: photoOf(me),
-      receiverId: other, receiverName: c.name, receiverPhoto: c.photo, type: video ? "video" : "audio", roomName: c.id, status: "preparing", time: serverNow() });
+    await set(node, { callId: c.id, callerId: uid(), callerName: nameOf(state.me), callerPhoto: copyPhoto(me),
+      receiverId: other, receiverName: c.name, receiverPhoto: copyPhoto(u), type: video ? "video" : "audio", roomName: c.id, status: "preparing", time: serverNow() });
     token = await getToken(c.id);
     if (c.done) return;
     await update(node, { status: "ringing", time: serverNow() });

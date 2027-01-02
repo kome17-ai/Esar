@@ -1,3 +1,4 @@
+import { api } from "./api.js";
 import { t, lang } from "./i18n.js";
 import { R, get, push, set, auth } from "./fb.js";
 
@@ -31,7 +32,7 @@ const users = {};
 export function user(id, fresh) {
   const c = users[id];
   if (!fresh && c && Date.now() - c.at < 30000) return c.p;
-  const p = get(R("users/" + id)).then(s => s.val() || {}).catch(() => ({}));
+  const p = get(R("users/" + id)).then(s => unlock(id, s.val() || {})).catch(() => ({}));
   users[id] = { p, at: Date.now() };
   p.then(u => { if (!realName(u)) delete users[id]; });
   return p;
@@ -44,7 +45,13 @@ export async function myself() {
   if (realName(u)) state.me = u;
   return state.me || {};
 }
-export const photoOf = u => safe(u.photoUrl || u.profilePhoto || u.profileImage);
+export const copyPhoto = u => safe(u.photoUrl || u.profilePhoto || u.profileImage);
+export const photoOf = u => copyPhoto(u) || safe(u.lockedView);
+export async function unlock(id, u) {
+  if (!u.photoLocked) return u;
+  try { return { ...u, lockedView: (await api("/privacy/photo?uid=" + encodeURIComponent(id))).url }; }
+  catch { return u; }
+}
 
 export function avatar(url, name, size = 40) {
   const s = `width:${size}px;height:${size}px;font-size:${size * .42}px`;
@@ -100,7 +107,7 @@ export function videoInfo(file) {
 export function notify(to, data) {
   if (!to || to === uid()) return;
   const name = nameOf(state.me);
-  return set(push(R("notifications/" + to)), { senderId: uid(), senderName: name, senderPhoto: photoOf(state.me), time: Date.now(), ...data }).catch(() => {});
+  return set(push(R("notifications/" + to)), { senderId: uid(), senderName: name, senderPhoto: copyPhoto(state.me), time: Date.now(), ...data }).catch(() => {});
 }
 export const isVerified = u => u?.verified === true || u?.isVerified === true;
 export const tick = () => h("i", { class: "tick", title: "✓" }, "✓");

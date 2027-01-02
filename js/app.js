@@ -28,6 +28,7 @@ import { verifyPage, finishTopup, currencySelect } from "./wallet.js";
 import { esarpay, TITLES } from "./esarpay.js";
 import { ready as ratesReady } from "./money.js";
 import { SERVER } from "./api.js";
+import { finder } from "./finder.js";
 import { payOpen, paySoon, refreshPay } from "./paygate.js";
 
 document.head.append(h("link", { rel: "stylesheet", href: "css/app.css" }), h("link", { rel: "stylesheet", href: "css/skin.css" }));
@@ -123,7 +124,7 @@ function home() {
         ["store", w("Market"), "#/market", "", "market"], ["bell", w("Alerts"), "#/notifications", "", "alerts"], ["h2menu", w("Menu"), "#/settings"]]
         .map(([icon, name, href, cls, key]) => h("a", { href, class: cls || "" }, ico(icon), h("span", {}, name), key ? badge(key) : null)))),
     h("main", { class: "homemain h2-main" },
-      h("nav", { class: "launch" }, [["ai-spark", "ESAR AI", "#/ai", "c1"], ["brief", w("Jobs"), "#/jobs", "c2", "jobs"], ["megaphone", w("Promote"), "#/promote", "c3"],
+      h("nav", { class: "launch" }, [["ai-spark", "ESAR AI", "#/ai", "c1"], ["pin", w("Find"), "#/find", "c6"], ["brief", w("Jobs"), "#/jobs", "c2", "jobs"], ["megaphone", w("Promote"), "#/promote", "c3"],
         ["micro", w("Music"), "#/music", "c4"], ["wallet", "EsarPay", "#/wallet", "c5"], ["gift", w("Gifts"), "#/gifts", "c3"], ["shield", w("Verify"), "#/verify", "c6"]]
         .map(([icon, name, href, cls, key]) => h("a", { href, class: cls }, h("span", {}, ico(icon)), h("small", {}, name), key ? badge(key) : null))),
       h("section", { class: "h2-box" },
@@ -213,6 +214,7 @@ function profile(id) {
         h("h1", {}, name, isVerified(u) && tick()),
         u.username && h("p", { class: "muted" }, "@" + u.username),
         gifts,
+        h("a", { class: "getv", href: "#/find/passport/" + id }, ico("shield"), w("Trust Passport")),
         form || [bio && h("div", { class: "bio" }, tr(bio)),
           u.location && h("p", { class: "info" }, ico("pin"), u.location),
           u.joined && h("p", { class: "info" }, ico("calendar"), w("Joined"), " " + u.joined),
@@ -244,7 +246,7 @@ function settings() {
     group(w("Security"), rowLink("#/settings/security", ico("lock"), w("Password and security"))),
     group(w("Privacy"), rowLink("#/settings/privacy", ico("shield"), w("Privacy")), rowLink("#/settings/blocked", ico("close"), w("Blocked accounts")),
       h("label", { class: "srow" }, h("span", { class: "dot" }, ico("globe")), h("span", { class: "grow" }, t("language")), langSelect())),
-    group(w("Grow and work"), rowLink("#/ai", ico("ai-spark"), "ESAR AI"), rowLink("#/insights", ico("bars"), w("Insights")), rowLink("#/promote", ico("megaphone"), w("Promotion")), rowLink("#/jobs", ico("brief"), w("Jobs"))),
+    group(w("Grow and work"), rowLink("#/ai", ico("ai-spark"), "ESAR AI"), rowLink("#/find", ico("pin"), w("Find medicine and help")), rowLink("#/insights", ico("bars"), w("Insights")), rowLink("#/promote", ico("megaphone"), w("Promotion")), rowLink("#/jobs", ico("brief"), w("Jobs"))),
     group(w("Notifications"), rowLink("#/notifications", ico("bell"), w("Notifications"))),
     group(w("Preferences"), rowLink("#/settings/feed", ico("sliders"), w("Feed preferences")), rowLink("#/settings/appearance", ico("image"), w("Appearance")), rowLink("#/saved", ico("bookmark"), t("saved")), rowLink("#/music/studio", ico("micro"), w("Artist account"))),
     group(w("Help & information"), rowLink("#/settings/help", ico("mail"), w("Help and support")), rowLink("#/settings/about", ico("brief"), w("About Esar"))),
@@ -344,6 +346,7 @@ export function render() {
   else if (a === "create") view = [h("main", { class: "creating" }, composer())];
   else if (a === "messages") { page = "messages"; view = b ? [h("main", { class: "messages" }, messagesView(b))] : titled(t("messages"), messagesView(b)); }
   else if (a === "wallet") view = titled(w(TITLES[b] || "EsarPay"), esarpay(b));
+  else if (a === "find") view = titled(w("Find medicine and help"), finder(b, c));
   else if (a === "gifts") view = titled(w("Gifts"), giftsPage());
   else if (a === "verify") view = titled(w("Get verified"), verifyPage());
   else if (a === "saved") view = titled(t("saved"), feed({ saved: true }));

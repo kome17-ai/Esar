@@ -1,315 +1,251 @@
-/* Jobs, the same desks as in the app: esar_users, esar_companies, esar_vacancies, esar_applications. */
-import { R, get, set, push, update, query, orderByChild, equalTo, auth } from "./fb.js";
-import { h, fail, toast, uid, ic, safe, pick, upload, state, nameOf, notify } from "./ui.js";
+import { h, fail, toast, ic, pick, upload, state, nameOf, safe } from "./ui.js";
+import { api } from "./api.js";
 import { w, s } from "./words.js";
-import { writer, ask } from "./aihelp.js";
+import { lang } from "./i18n.js";
+import { money, currency, ready } from "./money.js";
+import { askPin } from "./esarpay.js";
+import { requestId } from "./wallet.js";
 
-/* replaceChildren that accepts lists and skips empty items */
-const put = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter(x => x != null && x !== false));
-const INDUSTRIES = ["Technology", "Finance & Banking", "Healthcare", "Education", "Manufacturing", "Energy & Oil", "Legal", "Consulting",
-  "Retail & Commerce", "Hospitality", "Construction", "Media & Creative", "Transportation", "Agriculture", "Government & Public", "Aerospace", "Telecommunications", "Real Estate"];
-const TYPES = ["Full-time", "Part-time", "Contract", "Internship", "Remote", "Hybrid", "On-site"];
-const LEVELS = ["Entry level", "1-2 years", "3-5 years", "6-10 years", "10+ years", "Executive"];
-const NEARBY_KM = 80;
-/* the same words the app's Constants file uses */
-const ADMIN_EMAIL = "admin@esar.app";
-const COMPANY = { PEND: "PENDING", APPROV: "APPROVED", REJECT: "COMPANY_REJECTED" };
-const APPLY = { SUBMIT: "SUBMITTED", REVIEW: "UNDER_REVIEW", SHORT: "SHORTLISTED", REJECT: "APP_REJECTED", HIRE: "HIRED" };
-const DOCS = [["portraitUrl", "Your photo"], ["resumeUrl", "CV / Resume"], ["idDocumentUrl", "ID document"], ["highestQualificationUrl", "Highest qualification"],
-  ["secondaryCertificateUrl", "Secondary certificate"], ["examResultsUrl", "Exam results"], ["professionalLicenseUrl", "Professional licence"], ["extraCertificateUrl", "Extra certificate"]];
+const CODES = "AF AL DZ AD AO AG AR AM AU AT AZ BS BH BD BB BY BE BZ BJ BT BO BA BW BR BN BG BF BI CV KH CM CA CF TD CL CN CO KM CG CD CR CI HR CU CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FJ FI FR GA GM GE DE GH GR GD GT GN GW GY HT HN HK HU IS IN ID IR IQ IE IL IT JM JP JO KZ KE KI KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MH MR MU MX FM MD MC MN ME MA MZ MM NA NR NP NL NZ NI NE NG KP MK NO OM PK PW PS PA PG PY PE PH PL PT PR QA RO RU RW KN LC VC WS SM ST SA SN RS SC SL SG SK SI SB SO ZA KR SS ES LK SD SR SE CH SY TW TJ TZ TH TL TG TO TT TN TR TM TV UG UA AE GB US UY UZ VU VA VE VN YE ZM ZW".split(" ");
+const STEPS = ["sent", "viewed", "shortlisted", "interview", "hired"];
+const STATUS = { sent: "Sent", viewed: "Viewed", shortlisted: "Shortlisted", interview: "Interview", hired: "Hired", declined: "Not selected" };
+const COMPANY = { pending: "Waiting for approval", approved: "Approved", rejected: "Not approved", suspended: "Suspended" };
+const INDUSTRIES = ["Agriculture", "Construction and trades", "Delivery and transport", "Education", "Energy", "Finance", "Health", "Home and care services", "Hospitality", "Manufacturing", "Media and creative", "Retail", "Technology", "NGO and public service", "Other"];
+const ERRORS = { fill_all_fields: "Fill in every field", no_profile: "Create your profile first", already_applied: "You already applied", pay_closed: "EsarPay is coming soon", insufficient_balance: "Not enough EsarPay balance.", wrong_pin: "Wrong PIN", pin_locked: "Too many wrong tries. Your PIN is locked for now.", lower_plan: "You can choose a smaller plan when this one ends", not_approved: "Your company must be approved first", no_plan: "Choose a plan first", plan_full: "Your plan is full. Close a job or upgrade.", not_found: "Not found", too_many_requests: "Too many tries. Wait and try again." };
+const why = e => s(ERRORS[e.message] || "Something went wrong. Try again.");
 
-const all = path => get(R(path)).then(x => Object.entries(x.val() || {}).map(([id, v]) => ({ ...v, id })));
-const by = (path, child, value) => get(query(R(path), orderByChild(child), equalTo(value)))
-  .then(x => Object.entries(x.val() || {}).map(([id, v]) => ({ ...v, id })).filter(v => v[child] === value))
-  .catch(() => all(path).then(list => list.filter(v => v[child] === value)));
-const one = async path => { const v = (await get(R(path))).val(); return v && { ...v, id: v.id || path.split("/").pop() }; };
+const stored = (k, d = "") => { try { return localStorage.getItem(k) || d; } catch { return d; } };
+const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+let names;
+const countryName = c => { try { names ||= new Intl.DisplayNames([lang(), "en"], { type: "region" }); return names.of(c); } catch { return c || ""; } };
+const flag = c => c ? String.fromCodePoint(...[...c].map(x => 127397 + x.charCodeAt(0))) : "";
+const place = x => [x.city, x.country && countryName(x.country)].filter(Boolean).join(", ");
+const ago = t => { const d = Math.floor((Date.now() - t) / 86400000); return d < 1 ? s("Today") : d + " " + s("days ago"); };
+const salary = j => { const f = n => Number(n).toLocaleString(); return `${j.currency} ${f(j.min)}${j.max ? " – " + f(j.max) : ""} / ${s(j.per)}`; };
 
-/* Statuses are compared loosely so that older records still show. */
-const is = (value, start) => String(value || "").toUpperCase().includes(start);
-const human = v => String(v || "").replace(/^(APP|COMPANY)_/, "").replace(/_/g, " ").toLowerCase().replace(/^./, c => c.toUpperCase()) || "—";
-
-const salary = v => {
-  const cur = v.currency || "USD", a = v.salaryMin, b = v.salaryMax;
-  return !a && !b ? s("Compensation discussed") : a && b ? `${cur} ${a} – ${b}` : `${cur} ${a || b}`;
+const note = t => h("p", { class: "muted" }, w(t));
+const title = t => h("h2", { class: "ih" }, w(t));
+const box = (cls, ...kids) => h("div", { class: cls }, ...kids);
+const panel = (...kids) => box("icard", ...kids);
+const chip = t => h("span", { class: "wk-tag" }, t);
+const button = (label, run, cls = "payout") => {
+  const b = h("button", { type: "button", class: cls }, w(label));
+  b.onclick = async () => { b.disabled = true; try { await run(); } catch (e) { toast(why(e)); } b.disabled = false; };
+  return b;
 };
-const place = x => [x.city, x.country].filter(Boolean).join(", ") || s("Location provided");
-const km = (a, b) => {
-  if (!a || !b.latitude && !b.longitude) return Infinity;
-  const rad = d => d * Math.PI / 180, dLat = rad(b.latitude - a.latitude), dLon = rad(b.longitude - a.longitude);
-  const x = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLon / 2) ** 2;
-  return 12742 * Math.asin(Math.sqrt(x));
+const go = (label, href, cls = "payout") => h("a", { class: cls, href }, w(label));
+const field = (label, props, tag = "input") => { const el = h(tag, props); if (tag === "textarea") el.value = props.value || ""; return [h("label", {}, h("small", {}, w(label)), el), el]; };
+const choose = (label, options, value) => {
+  const el = h("select", {}, options.map(([v, n]) => h("option", { value: v, selected: v === value }, n)));
+  return [h("label", {}, h("small", {}, w(label)), el), el];
 };
-const locate = () => new Promise((ok, no) => navigator.geolocation
-  ? navigator.geolocation.getCurrentPosition(p => ok(p.coords), no, { timeout: 12000, maximumAge: 600000 }) : no(new Error("no location")));
-const when = t => t ? new Date(t).toLocaleDateString() : "";
+const countries = any => [["", s(any || "Choose a country")], ...CODES.map(c => [c, countryName(c)]).sort((a, b) => a[1].localeCompare(b[1]))];
+const check = (label, on) => { const el = h("input", { type: "checkbox", checked: on }); return [h("label", { class: "wk-check" }, el, h("span", {}, w(label))), el]; };
+const ring = n => h("span", { class: "wk-ring", style: `--p:${n}` }, h("b", {}, n + "%"));
 
-/* ---------- who am I in Jobs ---------- */
-async function me() {
-  const [a, b, companies] = await Promise.all([one("esar_users/" + uid()).catch(() => null), one("users/" + uid()).catch(() => null), by("esar_companies", "ownerUid", uid())]);
-  const rec = { ...(b || {}), ...(a || {}) };
-  const company = companies.find(c => c.id === rec.companyId) || companies[0] || null;
-  const admin = [a?.isAdmin, a?.IsAdmin].some(v => v === true || v === "true") || is(a?.role, "ADMIN") || auth.currentUser.email === ADMIN_EMAIL;
-  return { rec, company, admin, name: nameOf(b || {}), email: auth.currentUser.email || "" };
-}
+const jobCard = j => h("a", { class: "icard wk-job", href: "#/jobs/v/" + j.id },
+  box("wk-row", h("span", { class: "wk-logo" }, j.company.slice(0, 1).toUpperCase()), box("wk-grow", h("b", {}, j.title), h("small", {}, j.company)), j.match ? ring(j.match) : null),
+  h("p", { class: "wk-meta" }, flag(j.country), " ", place(j), " · ", ago(j.createdAt)),
+  box("wk-tags", j.remote ? chip(w("Remote")) : null, chip(w(j.type)), j.entry ? chip(w("No experience needed")) : null, j.skills.slice(0, 3).map(chip)),
+  h("b", { class: "wk-pay" }, salary(j)));
 
-/* ---------- small pieces ---------- */
-const logo = url => safe(url) ? h("img", { class: "jlogo", src: url, alt: "" }) : h("span", { class: "jlogo" }, ic("brief"));
-const empty = text => h("div", { class: "icard muted" }, w(text));
-const field = (label, el) => h("label", { class: "jf" }, h("span", {}, w(label)), el);
-const input = (props = {}) => h("input", { maxlength: 120, ...props });
-const area = (props = {}) => h("textarea", { rows: 3, maxlength: 3000, dir: "auto", ...props });
-const choose = (list, picked) => h("select", {}, list.map(v => h("option", { value: v, selected: v === picked }, v)));
-const button = (label, onclick, cls = "payout") => h("button", { type: "button", class: cls, onclick }, w(label));
-const vacancyCard = (v, here) => {
-  const far = km(here, v);
-  return h("a", { class: "icard job", href: "#/jobs/v/" + v.id }, logo(v.companyLogo),
-    h("div", { class: "grow" }, h("strong", {}, v.title), h("span", {}, v.companyName),
-      h("div", { class: "tags" }, h("i", {}, v.industry || "General"), h("i", {}, v.jobType || "Role"), is(v.status, "OPEN") ? null : h("i", {}, human(v.status))),
-      h("small", {}, place(v), far < Infinity ? ` • ${far < 1 ? "<1" : Math.round(far)} km` : ""), h("b", {}, salary(v))));
-};
-const appCard = a => h("a", { class: "icard job", href: "#/jobs/a/" + a.id }, logo(a.portraitUrl || a.companyLogo),
-  h("div", { class: "grow" }, h("strong", {}, a.fullName), h("span", {}, `${a.vacancyTitle} • ${a.companyName}`), h("small", {}, when(a.createdAt))),
-  h("span", { class: "pill " + (is(a.status, "HIRE") ? "completed" : is(a.status, "REJECT") ? "ended" : "active") }, human(a.status)));
-
-/* a place to choose a location: the phone's position plus the town and country typed by the person */
-function where(start = {}) {
-  const at = { latitude: start.latitude || 0, longitude: start.longitude || 0 };
-  const city = input({ value: start.city || "", placeholder: s("City") }), country = input({ value: start.country || "", placeholder: s("Country") });
-  const address = input({ value: start.address || "", placeholder: s("Address") });
-  const pin = button("Use my current location", () => locate().then(c => { at.latitude = c.latitude; at.longitude = c.longitude; pin.textContent = s("Location saved"); })
-    .catch(() => toast(s("Location unavailable"))), "solid ghost");
-  return { nodes: [field("City", city), field("Country", country), field("Address", address), pin],
-    read: () => ({ city: city.value.trim(), country: country.value.trim(), address: address.value.trim(), ...at }) };
-}
-
-/* ---------- pages ---------- */
-async function home(box) {
-  const [who, vacancies] = await Promise.all([me(), by("esar_vacancies", "status", "OPEN").then(list => list.length ? list : all("esar_vacancies").then(l => l.filter(v => is(v.status, "OPEN"))))]);
-  let industry = "", near = false, here = null, words = "";
-  const list = h("div", {}), title = h("h2", { class: "ih" }, w("Open jobs"));
-  const paint = () => {
-    const found = vacancies.filter(v => (!industry || v.industry === industry) && (!near || km(here, v) <= NEARBY_KM)
-      && (!words || [v.title, v.companyName, v.industry, v.city].join(" ").toLowerCase().includes(words)))
-      .sort((a, b) => (here ? km(here, a) - km(here, b) || 0 : 0) || (b.createdAt || 0) - (a.createdAt || 0));
-    list.replaceChildren(...(found.length ? found.map(v => vacancyCard(v, here)) : [empty("No open jobs here yet")]));
-  };
-  const halls = h("div", { class: "halls" }, INDUSTRIES.map(name => h("button", { type: "button", onclick: e => {
-    industry = industry === name ? "" : name;
-    [...halls.children].forEach(b => b.classList.toggle("on", b === e.currentTarget && !!industry));
-    paint();
-  } }, h("b", {}, name), h("small", {}, vacancies.filter(v => v.industry === name).length + " " + s("open")))));
-  const nearBtn = h("button", { type: "button", onclick: () => {
-    if (near) { near = false; nearBtn.classList.remove("on"); return paint(); }
-    locate().then(c => { here = c; near = true; nearBtn.classList.add("on"); paint(); }).catch(() => toast(s("Location unavailable")));
-  } }, ic("pin"), w("Near you"));
-  const links = [h("a", { href: "#/jobs/apps" }, ic("mail"), w("My applications")),
-    h("a", { href: who.company ? "#/jobs/desk" : "#/jobs/setup" }, ic("brief"), w(who.company ? "My company" : "Hire people")),
-    who.admin && h("a", { href: "#/jobs/admin" }, ic("lock"), w("Admin"))];
-  put(box, 
-    h("div", { class: "phero" }, ic("brief"), h("h2", {}, `${s("Good day")}, ${who.name.split(" ")[0]}`), h("p", {}, w("Find work, or find people to work with you."))),
-    h("input", { type: "search", class: "jsearch", placeholder: s("Search jobs, companies, cities"), oninput: e => { words = e.target.value.trim().toLowerCase(); paint(); } }),
-    h("div", { class: "jlinks" }, nearBtn, links), halls, title, list);
-  paint();
-}
-
-async function vacancy(box, id) {
-  const [v, who] = await Promise.all([one("esar_vacancies/" + id), me()]);
-  if (!v) return put(box, empty("This job could not be found."));
-  const owner = who.company && v.companyId === who.company.id;
-  const mine = await by("esar_applications", "employeeUid", uid()).catch(() => []);
-  const applied = mine.find(a => a.vacancyId === id);
-  const change = (status, question) => () => confirm(s(question)) && set(R(`esar_vacancies/${id}/status`), status).then(() => { toast(s("Updated")); vacancy(box, id); }).catch(fail);
-  const part = (label, text) => h("div", { class: "icard" }, h("small", {}, w(label)), h("p", { class: "pre", dir: "auto" }, text || s("Not stated.")));
-  put(box, 
-    h("div", { class: "icard job" }, logo(v.companyLogo), h("div", { class: "grow" }, h("a", { href: "#/jobs/c/" + v.companyId }, h("span", {}, v.companyName)), h("strong", {}, v.title),
-      h("small", {}, [v.industry, v.jobType, v.experienceLevel].filter(Boolean).join(" • ")), h("small", {}, place(v)), v.address && h("small", {}, v.address), h("b", {}, salary(v)))),
-    part("Description", v.description), part("Requirements", v.requirements), part("Benefits", v.benefits),
-    owner ? [button("Mark as filled", change("COMPLETED", "Mark this job complete?")), button("Remove job", change("DELETED", "Remove this job?"), "payout danger")]
-      : applied ? h("a", { class: "payout", href: "#/jobs/a/" + applied.id }, w("You applied. See your application"))
-      : is(v.status, "OPEN") ? h("a", { class: "payout", href: "#/jobs/apply/" + id }, w("Apply now"))
-      : empty("This job is no longer receiving applications."));
-}
-
-async function apply(box, id) {
-  const [v, who] = await Promise.all([one("esar_vacancies/" + id), me()]);
-  if (!v || !is(v.status, "OPEN")) return put(box, empty("This job is no longer receiving applications."));
-  const f = {
-    fullName: input({ value: who.name, required: true }), email: input({ type: "email", value: who.email }), phone: input({ type: "tel", value: who.rec.phone || "", required: true }),
-    currentRole: input(), experienceLevel: choose(LEVELS), education: input(), highestQualification: input(), secondaryEducation: input(),
-    examBoard: input(), examYear: input({ inputmode: "numeric", maxlength: 4 }), examSummary: area({ rows: 2 }), skills: area({ rows: 2 }),
-    expectedSalary: input(), availability: input(), coverLetter: area({ rows: 6, required: true })
-  };
-  const names = { fullName: "Full name", email: "Email", phone: "Phone", currentRole: "Present role", experienceLevel: "Experience", education: "Education",
-    highestQualification: "Highest qualification", secondaryEducation: "Secondary / high school", examBoard: "Public exam", examYear: "Exam year", examSummary: "Results",
-    skills: "Skills", expectedSalary: "Expected salary", availability: "Availability", coverLetter: "Application letter" };
-  const at = where({}), urls = {};
-  const docs = h("div", { class: "docs" }, DOCS.map(([key, label]) => {
-    const tile = h("button", { type: "button", onclick: async () => {
-      const file = (await pick("image/*"))[0];
+const views = {
+  choose(el, me) {
+    const card = (role, icon, head, text, href) => h("a", { class: "wk-role", href, onclick: () => keep("esar-work-role", role) }, h("span", {}, ic(icon)), box("wk-grow", h("b", {}, w(head)), h("small", {}, w(text))), h("i", {}, "›"));
+    el.append(box("wk-hero", h("small", {}, "ESAR JOBS"), h("h2", {}, w("Work for everyone, everywhere")), h("p", {}, w("Find local, remote and daily work from your phone."))),
+      card("worker", "person", "I am looking for work", "Free. Apply and follow every answer.", "#/jobs/explore"),
+      card("company", "brief", "I am hiring", "Register your company and reach people worldwide.", "#/jobs/company"));
+    if (me.owner) el.append(go("Admin desk", "#/jobs/admin", "btn ghost"));
+  },
+  async explore(el, me) {
+    const out = box("wk-list");
+    const [qr, q] = field("Search a role, skill or company", { type: "search", maxlength: 60, value: stored("esar-work-q") });
+    const [cr, where] = choose("Country", countries("Anywhere"), stored("esar-work-country", me.profile?.country || ""));
+    const [tr, type] = choose("Type of work", [["", s("All")], ...me.types.map(t => [t, s(t)])], "");
+    const [rr, remote] = check("Remote only", false);
+    const [er, entry] = check("No experience needed", false);
+    const search = async () => {
+      keep("esar-work-q", q.value.trim()); keep("esar-work-country", where.value);
+      out.replaceChildren(note("Searching..."));
+      try {
+        const r = await api(`/jobs/search?q=${encodeURIComponent(q.value.trim())}&country=${where.value}&type=${encodeURIComponent(type.value)}&remote=${remote.checked ? 1 : 0}&entry=${entry.checked ? 1 : 0}`);
+        out.replaceChildren(...(r.list.length ? [h("p", { class: "muted" }, r.total + " ", w("open jobs")), ...r.list.map(jobCard)] : [panel(note("No job matches yet. Try another country or remote work."))]));
+      } catch (e) { out.replaceChildren(note(why(e))); }
+    };
+    q.onkeydown = e => { if (e.key === "Enter") search(); };
+    [where, type, remote, entry].forEach(x => x.onchange = search);
+    el.append(me.profile ? "" : box("wk-hero small", h("h2", {}, w("Get matched")), h("p", {}, w("Add your skills to see how well each job fits you.")), go("Create my profile", "#/jobs/me", "btn")),
+      panel(box("wk-form", qr, cr, tr, rr, er, button("Search", search))), out);
+    await search();
+  },
+  async v(el, me, id) {
+    const { job: j, applied } = await api("/jobs/job?id=" + encodeURIComponent(id));
+    const [nr, msg] = field("Message to the employer (optional)", { rows: 4, maxlength: 1000 }, "textarea");
+    const action = j.mine ? go("See applicants", "#/jobs/applicants/" + id)
+      : applied ? panel(h("b", {}, w("You applied"), " · ", w(STATUS[applied])), go("My applications", "#/jobs/apps", "btn ghost"))
+      : !j.open ? panel(note("This job is closed."))
+      : !me.profile ? go("Create my profile to apply", "#/jobs/me")
+      : panel(box("wk-form", nr, note("Your profile and email are shared with this employer."), button("Apply now", async () => {
+        await api("/jobs/apply", { jobId: id, note: msg.value }); toast(s("Application sent")); location.hash = "#/jobs/apps";
+      })));
+    el.append(jobCard(j), panel(title("About the job"), h("p", { class: "wk-text" }, j.description)),
+      panel(title("About the company"), h("p", { class: "wk-text" }, j.about), safe(j.website) ? h("a", { class: "have", href: j.website, target: "_blank", rel: "noopener" }, w("Website")) : null),
+      box("wk-warn", ic("shield"), h("span", {}, w("Never pay anyone to get a job. Report any request for money."))), action,
+      j.mine ? "" : button("Report this job", async () => {
+        const text = prompt(s("What is wrong with this job?"));
+        if (!text) return;
+        await api("/jobs/report", { jobId: id, text }); toast(s("Report sent"));
+      }, "btn ghost"));
+  },
+  async apps(el) {
+    const { list } = await api("/jobs/applications");
+    el.append(...(list.length ? list.map(a => panel(
+      h("a", { href: "#/jobs/v/" + a.job }, h("b", {}, a.title)), h("small", { class: "wk-meta" }, a.company + " · " + ago(a.createdAt)),
+      a.status === "declined" ? h("p", { class: "wk-declined" }, w("Not selected"))
+        : box("wk-steps", STEPS.map((k, i) => h("span", { class: i <= STEPS.indexOf(a.status) ? "on" : "" }, h("i", {}), w(STATUS[k])))),
+      a.message ? h("p", { class: "wk-text" }, a.message) : null,
+      button("Withdraw", async () => { if (confirm(s("Withdraw this application?"))) { await api("/jobs/withdraw", { id: a.id }); location.hash = "#/jobs/explore"; } }, "btn ghost")))
+      : [panel(note("You have not applied yet."), go("Explore jobs", "#/jobs/explore"))]));
+  },
+  me(el, me) {
+    const p = me.profile || {};
+    const [a, name] = field("Full name", { maxlength: 60, value: p.name || nameOf(state.me) });
+    const [b, headline] = field("What you do (headline)", { maxlength: 90, value: p.headline || "", placeholder: s("Driver, nurse, designer, student...") });
+    const [c, country] = choose("Country", countries(), p.country || "");
+    const [d, city] = field("City", { maxlength: 60, value: p.city || "" });
+    const [e, skills] = field("Skills, separated by commas", { maxlength: 400, value: (p.skills || []).join(", "), placeholder: s("Cooking, Excel, Welding, French") });
+    const [f, languages] = field("Languages you speak", { maxlength: 120, value: p.languages || "" });
+    const [g, about] = field("Your experience", { rows: 5, maxlength: 1500, value: p.about || "" }, "textarea");
+    let cv = p.cv || "";
+    const attach = button(cv ? "Replace CV" : "Attach CV (optional)", async () => {
+      const file = (await pick(".pdf,.doc,.docx,image/*"))[0];
       if (!file) return;
-      tile.classList.add("busy");
-      try { urls[key] = (await upload(file, "image")).secure_url; tile.replaceChildren(h("img", { src: urls[key], alt: "" }), h("span", {}, w(label))); }
-      catch (e) { fail(e); }
-      tile.classList.remove("busy");
-    } }, ic("image"), h("span", {}, w(label)));
-    return tile;
-  }));
-  const helpers = { coverLetter: writer(f.coverLetter, draft => ask(`Write a job application letter, about 150 words, for the job "${v.title}" at ${v.companyName}. Use only these facts, invent nothing. Name: ${f.fullName.value}. Present role: ${f.currentRole.value}. Education: ${f.education.value}. Skills: ${f.skills.value}. Draft: ${draft}`)) };
-  const send = h("button", { class: "payout" }, w("Submit application"));
-  put(box, h("div", { class: "icard job" }, logo(v.companyLogo), h("div", { class: "grow" }, h("strong", {}, v.title), h("span", {}, v.companyName))),
-    h("form", { class: "icard form", onsubmit: async e => {
-      e.preventDefault();
-      if (!f.fullName.value.trim() || !f.phone.value.trim() || !f.coverLetter.value.trim()) return toast(s("Name, phone and an application letter are required."));
-      if (docs.querySelector(".busy")) return toast(s("Please wait for your pictures to finish uploading."));
-      send.disabled = true;
-      try {
-        const key = push(R("esar_applications")).key;
-        await set(R("esar_applications/" + key), {
-          id: key, vacancyId: id, vacancyTitle: v.title || "", companyId: v.companyId || "", companyName: v.companyName || "", companyLogo: v.companyLogo || "",
-          industry: v.industry || "", employeeUid: uid(), ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()])), ...at.read(),
-          ...Object.fromEntries(DOCS.map(([k]) => [k, urls[k] || ""])), status: APPLY.SUBMIT, companyNote: "", createdAt: Date.now()
-        });
-        const c = await one("esar_companies/" + v.companyId).catch(() => null);
-        if (c?.ownerUid) notify(c.ownerUid, { type: "job", message: `${f.fullName.value.trim()} applied for ${v.title}` });
-        toast(s("Your application has been sent.")); location.hash = "#/jobs/apps";
-      } catch (err) { fail(err); send.disabled = false; }
-    } }, Object.entries(f).map(([k, el]) => [field(names[k], el), helpers[k]]), at.nodes, h("small", { class: "muted" }, w("Documents (pictures)")), docs, send));
-}
+      toast(s("Uploading..."));
+      try { cv = (await upload(file, "auto")).secure_url; toast(s("CV attached. Now save.")); } catch (x) { fail(x); }
+    }, "btn ghost");
+    el.append(panel(box("wk-form", a, b, c, d, e, f, g, attach, button("Save profile", async () => {
+      await api("/jobs/profile", { name: name.value, headline: headline.value, country: country.value, city: city.value, skills: skills.value, languages: languages.value, about: about.value, cv });
+      toast(s("Saved")); location.hash = "#/jobs/explore";
+    }))));
+  },
+  async company(el, me) {
+    const c = me.company, active = c && c.paidUntil > Date.now();
+    const [a, name] = field("Company name", { maxlength: 80, value: c?.name || "" });
+    const [b, country] = choose("Country", countries(), c?.country || "");
+    const [d, city] = field("City", { maxlength: 60, value: c?.city || "" });
+    const [e, industry] = choose("Industry", INDUSTRIES.map(x => [x, s(x)]), c?.industry || "Technology");
+    const [f, website] = field("Website (https://, optional)", { type: "url", maxlength: 300, value: c?.website || "" });
+    const [g, reg] = field("Business registration number", { maxlength: 60, value: c?.regNumber || "" });
+    const [i, email] = field("Work email", { type: "email", maxlength: 120, value: c?.email || "" });
+    const [j, phone] = field("Phone", { type: "tel", maxlength: 25, value: c?.phone || "" });
+    const [k, about] = field("About the company", { rows: 5, maxlength: 1500, value: c?.about || "" }, "textarea");
+    const form = panel(box("wk-form", a, b, d, e, f, g, i, j, k, button(c ? "Save changes" : "Submit for approval", async () => {
+      await api("/jobs/company", { name: name.value, country: country.value, city: city.value, industry: industry.value, website: website.value, regNumber: reg.value, email: email.value, phone: phone.value, about: about.value });
+      toast(s("Saved")); dispatchEvent(new HashChangeEvent("hashchange"));
+    })));
+    if (!c) return el.append(box("wk-hero small", h("h2", {}, w("Register your company")), h("p", {}, w("1. Register  2. Get approved  3. Choose a plan  4. Hire"))), form);
+    const desk = active ? (await api("/jobs/desk")).list : [];
+    el.append(box("wk-hero small", h("small", {}, w(COMPANY[c.status])), h("h2", {}, c.name),
+      h("p", {}, active ? [me.plans.find(p => p.id === c.plan)?.name, " · ", w("until"), " " + new Date(c.paidUntil).toLocaleDateString()] : w(c.status === "approved" ? "Choose a plan to start hiring." : "We check every company before it can hire.")),
+      c.status === "approved" ? go(active ? "Manage plan" : "Choose a plan", "#/jobs/plans", "btn") : null),
+      active && c.status === "approved" ? go("Post a job", "#/jobs/post") : "",
+      ...desk.map(x => panel(h("b", {}, x.title), h("small", { class: "wk-meta" }, x.applicants + " " + s("applicants") + (x.waiting ? " · " + x.waiting + " " + s("new") : "") + (x.open ? "" : " · " + s("Closed"))),
+        box("chips", go("Applicants", "#/jobs/applicants/" + x.id, "chip"), x.open ? button("Close job", async () => { await api("/jobs/close", { id: x.id }); dispatchEvent(new HashChangeEvent("hashchange")); }, "chip") : null))),
+      h("details", {}, h("summary", {}, w("Company details")), form));
+  },
+  async plans(el, me) {
+    await ready();
+    const c = me.company;
+    if (!c || c.status !== "approved") return el.append(panel(note("Your company must be approved first"), go("My company", "#/jobs/company")));
+    let period = "month";
+    const out = box("wk-list");
+    const draw = () => out.replaceChildren(...me.plans.map(p => box("icard wk-plan" + (p.id === "business" ? " best" : ""),
+      p.id === "business" ? h("em", {}, w("Most popular")) : null, h("b", {}, p.name),
+      h("p", { class: "wk-price" }, "$" + (period === "month" ? p.usdMonth : p.usdYear), h("small", {}, " / ", w(period))),
+      h("p", { class: "muted" }, "≈ " + money(p[period]) + (currency() !== "XAF" ? ` (${money(p[period], "XAF")})` : "")),
+      h("p", {}, p.jobs + " ", w("open jobs at a time")), h("p", { class: "muted" }, w("Unlimited applicants and skill matching")),
+      me.pay ? button("Pay with EsarPay", async () => {
+        const pin = await askPin();
+        if (!pin) return;
+        await api("/jobs/subscribe", { plan: p.id, period, pin, requestId: requestId() });
+        toast(s("Your plan is active")); location.hash = "#/jobs/company";
+      }) : h("button", { type: "button", class: "payout off", disabled: true }, w("Payments are coming soon")))));
+    const tabs = box("wk-switch", [["month", "Monthly"], ["year", "Yearly, 2 months free"]].map(([k, n]) => h("button", { type: "button", class: k === period ? "on" : "", onclick: e => { period = k; [...tabs.children].forEach(b => b.classList.toggle("on", b === e.currentTarget)); draw(); } }, w(n))));
+    draw();
+    el.append(tabs, out);
+  },
+  post(el, me) {
+    const c = me.company;
+    if (!c || c.status !== "approved" || !(c.paidUntil > Date.now())) return el.append(panel(note("Choose a plan first"), go("My company", "#/jobs/company")));
+    const [a, name] = field("Job title", { maxlength: 90 });
+    const [b, description] = field("What the person will do", { rows: 7, maxlength: 4000 }, "textarea");
+    const [d, skills] = field("Skills needed, separated by commas", { maxlength: 400 });
+    const [e, type] = choose("Type of work", me.types.map(t => [t, s(t)]), "Full-time");
+    const [f, country] = choose("Country", countries(), c.country);
+    const [g, city] = field("City", { maxlength: 60, value: c.city });
+    const [rr, remote] = check("Can be done remotely", false);
+    const [er, entry] = check("No experience needed", false);
+    let codes = ["USD", "EUR", "GBP", "XAF", "XOF", "NGN", "GHS", "KES", "ZAR", "INR", "CAD", "AUD", "BRL", "CNY"];
+    try { codes = Intl.supportedValuesOf("currency"); } catch {}
+    const [i, cur] = choose("Salary currency", codes.map(x => [x, x]), currency());
+    const [j, min] = field("Salary from", { type: "number", inputmode: "numeric", min: 1 });
+    const [k, max] = field("Salary up to (optional)", { type: "number", inputmode: "numeric", min: 0 });
+    const [l, per] = choose("Paid per", ["hour", "day", "month", "year"].map(x => [x, s(x)]), "month");
+    el.append(panel(box("wk-form", a, b, d, e, f, g, rr, er, i, j, k, l, button("Publish job", async () => {
+      await api("/jobs/post", { title: name.value, description: description.value, skills: skills.value, type: type.value, country: country.value, city: city.value, remote: remote.checked, entry: entry.checked, currency: cur.value, min: min.value, max: max.value, per: per.value });
+      toast(s("Job published")); location.hash = "#/jobs/company";
+    }))));
+  },
+  async applicants(el, me, id) {
+    const r = await api("/jobs/applicants?job=" + encodeURIComponent(id));
+    el.append(title(r.title), ...(r.list.length ? r.list.map(a => {
+      const p = a.profile;
+      const [mr, msg] = field("Message to the applicant", { maxlength: 600, value: a.message });
+      const set = status => async () => { await api("/jobs/status", { id: a.id, status, message: msg.value }); toast(s("Saved")); dispatchEvent(new HashChangeEvent("hashchange")); };
+      return panel(box("wk-row", box("wk-grow", h("b", {}, p.name), h("small", {}, p.headline)), ring(a.match)),
+        h("p", { class: "wk-meta" }, flag(p.country), " ", place(p), " · ", w(STATUS[a.status])),
+        box("wk-tags", (p.skills || []).map(chip)),
+        p.languages ? h("p", { class: "muted" }, p.languages) : null,
+        p.about ? h("p", { class: "wk-text" }, p.about) : null,
+        a.note ? h("p", { class: "wk-text" }, a.note) : null,
+        box("chips", h("a", { class: "chip", href: "mailto:" + a.email }, ic("mail"), w("Email")), h("a", { class: "chip", href: "#/messages/" + a.user }, ic("chat"), w("Message")),
+          safe(p.cv) ? h("a", { class: "chip", href: p.cv, target: "_blank", rel: "noopener" }, "CV") : null),
+        box("wk-form", mr, box("chips", button("Shortlist", set("shortlisted"), "chip"), button("Interview", set("interview"), "chip"), button("Hire", set("hired"), "chip"), button("Decline", set("declined"), "chip"))));
+    }) : [panel(note("No applicants yet."))]));
+  },
+  async admin(el, me) {
+    if (!me.owner) return el.append(panel(note("Only the owner can open this page.")));
+    await ready();
+    const r = await api("/jobs/admin");
+    const act = (id, action, plan) => async () => { await api("/jobs/admin", { id, action, plan }); dispatchEvent(new HashChangeEvent("hashchange")); };
+    const stat = (n, t) => box("wk-stat", h("b", {}, String(n)), h("small", {}, w(t)));
+    el.append(box("wk-stats", stat(r.people, "Job seekers"), stat(r.list.length, "Companies"), stat(r.jobs, "Open jobs")),
+      note("Check the registration number, website and email before you approve."),
+      ...(r.list.length ? r.list.map(c => panel(h("b", {}, c.name), h("small", { class: "wk-meta" }, flag(c.country), " ", place(c), " · ", c.industry),
+        h("p", { class: "muted" }, w("Registration"), ": " + c.regNumber), h("p", { class: "muted" }, c.email + (c.phone ? " · " + c.phone : "")), h("p", { class: "wk-text" }, c.about),
+        h("p", {}, h("b", {}, w(COMPANY[c.status])), c.paidUntil > Date.now() ? ` · ${c.plan} → ${new Date(c.paidUntil).toLocaleDateString()}` : ""),
+        c.reports.map(t => h("p", { class: "wk-declined" }, t)),
+        box("chips", safe(c.website) ? h("a", { class: "chip", href: c.website, target: "_blank", rel: "noopener" }, w("Website")) : null,
+          c.status !== "approved" ? button("Approve", act(c.id, "approve"), "chip") : null,
+          c.status === "pending" ? button("Reject", act(c.id, "reject"), "chip") : null,
+          c.status === "approved" ? button("Suspend", act(c.id, "suspend"), "chip") : null,
+          c.status === "approved" ? me.plans.map(p => h("button", { type: "button", class: "chip", onclick: () => { if (confirm(`${c.name}: ${p.name}, 30 ${s("days")}?`)) act(c.id, "grant", p.id)().catch(x => toast(why(x))); } }, "+30d " + p.name)) : null,
+          c.reports.length ? button("Clear reports", act(c.id, "clear"), "chip") : null))) : [panel(note("No company has registered yet."))]));
+  }
+};
 
-async function company(box, id) {
-  const [c, vacancies] = await Promise.all([one("esar_companies/" + id), by("esar_vacancies", "companyId", id)]);
-  if (!c) return put(box, empty("Company not found"));
-  put(box, companyCard(c),
-    h("div", { class: "icard" }, h("p", { class: "pre", dir: "auto" }, c.description || s("No description yet.")),
-      h("p", {}, w("Founded"), ": " + (c.yearFounded || "—")), h("p", {}, w("People"), ": " + (c.employeeCount || "—")), h("p", {}, w("Reported worth"), ": " + (c.netWorth || "—")),
-      h("p", {}, `${c.ceoTitle || ""} ${c.ceoName || ""}`), h("p", {}, c.notables || ""),
-      c.website && h("a", { class: "link", target: "_blank", rel: "noopener", href: /^https?:\/\//i.test(c.website) ? c.website : "https://" + c.website }, c.website)),
-    h("h2", { class: "ih" }, w("Open jobs")), vacancies.filter(v => is(v.status, "OPEN")).map(v => vacancyCard(v)));
-}
-const companyCard = c => h("div", { class: "icard job" }, logo(c.logoUrl), h("div", { class: "grow" }, h("strong", {}, c.name), h("span", {}, c.industry), h("small", {}, place(c))));
-
-async function setup(box) {
-  const who = await me();
-  if (who.company) { location.hash = "#/jobs/desk"; return; }
-  const f = { name: input({ required: true }), industry: choose(INDUSTRIES), description: area(), website: input(), phone: input({ type: "tel" }),
-    yearFounded: input({ inputmode: "numeric", maxlength: 4 }), employeeCount: input(), netWorth: input(), ceoName: input(), ceoTitle: input(), notables: area({ rows: 2 }) };
-  const names = { name: "Company name", industry: "Industry", description: "About the company", website: "Website", phone: "Phone", yearFounded: "Year founded",
-    employeeCount: "Number of people", netWorth: "Net worth", ceoName: "CEO name", ceoTitle: "CEO title", notables: "Notable work" };
-  const at = where({});
-  let logoUrl = "";
-  const pickLogo = button("Add company logo", async () => {
-    const file = (await pick("image/*"))[0];
-    if (!file) return;
-    try { pickLogo.disabled = true; logoUrl = (await upload(file, "image")).secure_url; pickLogo.textContent = s("Logo added"); } catch (e) { fail(e); }
-    pickLogo.disabled = false;
-  }, "solid ghost");
-  const helpers = { description: writer(f.description, draft => ask(`Write a short "about the company" text, at most 500 characters. Company: ${f.name.value}. Industry: ${f.industry.value}. Notes: ${draft}. Do not invent achievements or figures.`)) };
-  const send = h("button", { class: "payout" }, w("Send for approval"));
-  put(box, h("p", { class: "isub" }, w("Register your company. An admin approves it before you can publish jobs.")),
-    h("form", { class: "icard form", onsubmit: async e => {
-      e.preventDefault();
-      if (!f.name.value.trim()) return toast(s("Company name is required."));
-      send.disabled = true;
-      try {
-        const key = push(R("esar_companies")).key;
-        await set(R("esar_companies/" + key), { id: key, ownerUid: uid(), ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()])),
-          email: who.email, ...at.read(), logoUrl, registrationDocUrl: "", status: COMPANY.PEND, createdAt: Date.now() });
-        await update(R("esar_users/" + uid()), { uid: uid(), email: who.email, fullName: who.name, companyId: key, role: "COMPANY" }).catch(() => {});
-        location.hash = "#/jobs/desk";
-      } catch (err) { fail(err); send.disabled = false; }
-    } }, Object.entries(f).map(([k, el]) => [field(names[k], el), helpers[k]]), at.nodes, pickLogo, send));
-}
-
-async function desk(box, tab = "apps") {
-  const who = await me();
-  if (!who.company) { location.hash = "#/jobs/setup"; return; }
-  const c = who.company;
-  const [vacancies, apps] = await Promise.all([by("esar_vacancies", "companyId", c.id), by("esar_applications", "companyId", c.id)]);
-  const newest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
-  const approved = is(c.status, "APPROV");
-  const tabs = [["apps", "Applications", apps.length], ["jobs", "My jobs", vacancies.filter(v => is(v.status, "OPEN")).length]];
-  put(box, companyCard(c),
-    h("div", { class: "icard irow" }, h("span", {}, w("Status")), h("span", { class: "pill " + (approved ? "completed" : "active") }, human(c.status))),
-    approved ? h("a", { class: "payout", href: "#/jobs/post" }, w("Post a job")) : h("p", { class: "isub" }, w("An admin must approve your company before you can post jobs.")),
-    h("div", { class: "jlinks" }, tabs.map(([key, label, n]) => h("button", { type: "button", class: tab === key ? "on" : "", onclick: () => desk(box, key) }, w(label), ` (${n})`))),
-    tab === "apps" ? (apps.length ? apps.sort(newest).map(appCard) : empty("No applications yet"))
-      : (vacancies.length ? vacancies.sort(newest).map(v => vacancyCard(v)) : empty("No jobs posted yet")));
-}
-
-async function post(box) {
-  const who = await me(), c = who.company;
-  if (!c || !is(c.status, "APPROV")) return put(box, empty("An admin must approve your company before you can post jobs."));
-  const f = { title: input({ required: true }), jobType: choose(TYPES), experienceLevel: choose(LEVELS), salaryMin: input({ inputmode: "numeric" }),
-    salaryMax: input({ inputmode: "numeric" }), currency: input({ value: "XAF", maxlength: 4 }), description: area({ required: true }), requirements: area(), benefits: area() };
-  const names = { title: "Job title", jobType: "Job type", experienceLevel: "Experience", salaryMin: "Salary from", salaryMax: "Salary to", currency: "Currency",
-    description: "Description", requirements: "Requirements", benefits: "Benefits" };
-  const at = where(c), send = h("button", { class: "payout" }, w("Publish job"));
-  const help = (key, what) => writer(f[key], draft => ask(`Write the ${what} of a job advert. Job: ${f.title.value}. Type: ${f.jobType.value}. Experience: ${f.experienceLevel.value}. Industry: ${c.industry}. Notes: ${draft}. Do not invent salary or benefits that are not in the notes.`));
-  const helpers = { description: help("description", "description"), requirements: help("requirements", "requirements") };
-  put(box, h("p", { class: "isub" }, w("Filed under"), " " + c.industry),
-    h("form", { class: "icard form", onsubmit: async e => {
-      e.preventDefault();
-      if (!f.title.value.trim() || !f.description.value.trim()) return toast(s("A title and description are required."));
-      send.disabled = true;
-      try {
-        const key = push(R("esar_vacancies")).key;
-        await set(R("esar_vacancies/" + key), { id: key, companyId: c.id, companyName: c.name || "", companyLogo: c.logoUrl || "", industry: c.industry || "",
-          ...Object.fromEntries(Object.entries(f).map(([k, el]) => [k, el.value.trim()])), ...at.read(),
-          status: "OPEN", applicationCount: 0, createdAt: Date.now(), closesAt: 0 });
-        toast(s("Published")); location.hash = "#/jobs/desk";
-      } catch (err) { fail(err); send.disabled = false; }
-    } }, Object.entries(f).map(([k, el]) => [field(names[k], el), helpers[k]]), at.nodes, send));
-}
-
-async function myApps(box) {
-  const list = await by("esar_applications", "employeeUid", uid());
-  put(box, ...(list.length ? list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(appCard) : [empty("You have not applied for a job yet")]));
-}
-
-async function application(box, id) {
-  const [a, who] = await Promise.all([one("esar_applications/" + id), me()]);
-  const boss = a && who.company && a.companyId === who.company.id;
-  if (!a || !(boss || who.admin || a.employeeUid === uid())) return put(box, empty("Application not found"));
-  const note = area({ rows: 2 });
-  note.value = a.companyNote || "";
-  const mark = word => async () => { try {
-    await update(R("esar_applications/" + id), { status: APPLY[word], companyNote: note.value.trim() });
-    notify(a.employeeUid, { type: "job", message: `${a.companyName} updated your application for ${a.vacancyTitle}` });
-    toast(s("Updated")); application(box, id);
-  } catch (e) { fail(e); } };
-  const rows = [["Present role", a.currentRole], ["Experience", a.experienceLevel], ["Education", a.education], ["Highest qualification", a.highestQualification],
-    ["Secondary / high school", a.secondaryEducation], ["Public exam", [a.examBoard, a.examYear].filter(Boolean).join(" ")], ["Results", a.examSummary],
-    ["Skills", a.skills], ["Expected salary", a.expectedSalary], ["Availability", a.availability]];
-  put(box, appCard(a),
-    h("div", { class: "icard" }, h("p", {}, a.email), h("p", {}, a.phone), h("p", {}, place(a)), a.address && h("p", {}, a.address)),
-    h("div", { class: "icard" }, rows.map(([label, value]) => h("p", {}, h("b", {}, w(label)), ": " + (value || "—")))),
-    h("div", { class: "icard" }, h("small", {}, w("Application letter")), h("p", { class: "pre", dir: "auto" }, a.coverLetter)),
-    h("div", { class: "docs" }, DOCS.filter(([k]) => safe(a[k])).map(([k, label]) => h("a", { href: a[k], target: "_blank", rel: "noopener" }, h("img", { src: a[k], alt: "" }), h("span", {}, w(label))))),
-    !boss && a.companyNote ? h("div", { class: "icard" }, h("small", {}, w("Note from the company")), h("p", {}, a.companyNote)) : null,
-    boss ? h("div", { class: "icard form" }, field("Note to the applicant", note), button("Under review", mark("REVIEW"), "solid ghost"),
-      button("Shortlist", mark("SHORT"), "solid ghost"), button("Hire", mark("HIRE")), button("Decline", mark("REJECT"), "payout danger")) : null);
-}
-
-async function admin(box, tab = "PEND") {
-  const who = await me();
-  if (!who.admin) return put(box, empty("This page is for the Esar admin."));
-  const companies = await all("esar_companies");
-  const set_ = (c, word) => () => update(R("esar_companies/" + c.id), { status: COMPANY[word] })
-    .then(() => { toast(s("Updated")); admin(box, tab); }).catch(fail);
-  const list = companies.filter(c => is(c.status, tab));
-  put(box, h("div", { class: "jlinks" }, [["PEND", "Waiting"], ["APPROV", "Approved"]].map(([key, label]) =>
-    h("button", { type: "button", class: tab === key ? "on" : "", onclick: () => admin(box, key) }, w(label)))),
-    ...(list.length ? list.map(c => h("div", {}, h("a", { href: "#/jobs/c/" + c.id }, companyCard(c)),
-      tab === "PEND" ? h("div", { class: "igrid" }, button("Approve", set_(c, "APPROV")), button("Decline", set_(c, "REJECT"), "payout danger")) : null)) : [empty("Nothing here")]));
-}
-
-const PAGES = { "": home, v: vacancy, apply, c: company, setup, desk, post, apps: myApps, a: application, admin };
-export function jobs(page = "", id) {
-  const box = h("div", { class: "ins" }, h("p", { class: "muted center" }, "…"));
-  const show = PAGES[page] || home;
-  Promise.resolve(id ? show(box, decodeURIComponent(id)) : show(box)).catch(e => {
-    put(box, h("div", { class: "icard" }, h("p", {}, w("Jobs could not load")), h("p", { class: "muted" }, String(e?.message || e).slice(0, 160))));
-    fail(e);
-  });
-  return box;
+export function jobs(tab = "", id = "") {
+  const el = box("wk");
+  const view = tab || ({ worker: "explore", company: "company" })[stored("esar-work-role")] || "choose";
+  const company = ["company", "plans", "post", "applicants"].includes(view);
+  const tabs = view === "choose" || view === "admin" ? null : h("nav", { class: "htabs wk-tabs" },
+    (company ? [["company", "My company"], ["plans", "Plans"], ["choose", "Switch"]] : [["explore", "Explore"], ["apps", "Applications"], ["me", "My profile"], ["choose", "Switch"]])
+      .map(([k, n]) => h("a", { href: "#/jobs/" + k, class: k === view ? "on" : "" }, w(n))));
+  el.append(note("Loading..."));
+  api("/jobs/me").then(async me => {
+    el.replaceChildren();
+    await (views[view] || views.choose)(el, me, id);
+    if (me.owner && company) el.append(go("Admin desk", "#/jobs/admin", "btn ghost"));
+  }).catch(e => el.replaceChildren(panel(note(why(e)))));
+  return box("wk-page", tabs, el);
 }

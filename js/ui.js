@@ -83,7 +83,7 @@ export async function upload(file, kind) {
   const body = new FormData();
   body.append("file", kind === "image" ? await shrink(file) : file);
   body.append("upload_preset", "esar_upload");
-  const r = await fetch(`https://api.cloudinary.com/v1_1/dtdohzvu/${kind === "image" ? "image" : "video"}/upload`, { method: "POST", body });
+  const r = await fetch(`https://api.cloudinary.com/v1_1/dtdohzvu/${kind === "image" ? "image" : kind === "auto" ? "auto" : "video"}/upload`, { method: "POST", body });
   if (!r.ok) throw new Error("upload " + r.status);
   return r.json();
 }

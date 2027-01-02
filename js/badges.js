@@ -65,7 +65,6 @@ export function startBadges(id) {
     list("posts", query(R("posts"), orderByKey(), limitToLast(100)), ([k, p]) => ({ id: k, by: p.author_uid || p.authorUid || p.uid, time: p.time || 0, video: videoPost(p) }));
     list("vids", query(R("esarVidVideos"), orderByKey(), limitToLast(60)), ([, v]) => ({ by: v.ownerUid || v.uploaderUid || v.uid, time: v.timestamp || v.time || 0 }));
     list("market", query(R("marketplaceProducts"), orderByKey(), limitToLast(80)), ([, p]) => p.status === "active" && ({ by: p.sellerId, time: p.createdAt || 0 }));
-    list("jobs", query(R("esar_vacancies"), orderByKey(), limitToLast(60)), ([, v]) => v.status === "OPEN" && ({ time: v.createdAt || 0 }));
     list("alerts", query(R("notifications/" + id), orderByKey(), limitToLast(60)), ([, n]) => n.type !== "conversation" && ({ time: n.time || 0 }));
     list("lives", query(R("esarLives"), orderByChild("status"), equalTo("live")), ([, l]) => Date.now() - (l.createdAt || 0) < 12 * 3600 * 1000 && ({ by: l.hostUid || l.channelId }));
     offs.push(onValue(R("following/" + id), f => { data.following = f.val() || {}; work(); }));

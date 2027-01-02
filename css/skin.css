@@ -157,3 +157,38 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .finder .irow>.chip{margin-inline-start:8px;flex:none}
 .code{display:flex;justify-content:space-between;align-items:center;margin:8px 0}
 .code b{font-size:24px;letter-spacing:4px}
+.wk-page .htabs{gap:16px}.wk-page .htabs>a{font-size:16px}
+.wk,.wk-list{display:flex;flex-direction:column;gap:12px}
+.wk .icard{display:block;padding:14px;margin:0;color:inherit}
+.wk a.payout{display:block;text-align:center;padding:13px}
+.wk-hero{padding:20px;border-radius:28px 8px 28px 8px;background:var(--aura);color:#fff;box-shadow:var(--glow)}
+.wk-hero h2{margin:6px 0;font-size:25px;line-height:1.2}.wk-hero p{margin:0 0 4px;opacity:.92}.wk-hero small{letter-spacing:2px;font-weight:700}
+.wk-hero.small h2{font-size:20px}.wk-hero .btn{display:inline-block;margin-top:10px;background:#fff;color:#14532d}
+.wk-role{display:flex;align-items:center;gap:14px;padding:18px;border:1px solid var(--line);border-radius:24px 7px 24px 7px;background:var(--card);color:inherit;box-shadow:var(--glow)}
+.wk-role>span{width:48px;height:48px;display:grid;place-items:center;border-radius:16px 5px 16px 5px;background:var(--aura);color:#fff;flex:none}
+.wk-role b{display:block;font-size:17px}.wk-role small{color:var(--muted)}.wk-role i{font-style:normal;font-size:24px;color:var(--muted)}
+.wk-row{display:flex;align-items:center;gap:12px}.wk-grow{flex:1;min-width:0;overflow-wrap:anywhere}.wk-grow b,.wk-grow small{display:block}.wk-grow small{color:var(--muted)}
+.wk-logo{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:15px 5px 15px 5px;background:var(--aura);color:#fff;font-weight:800;font-size:19px}
+.wk-meta{display:block;margin:8px 0;color:var(--muted);font-size:13px}
+.wk-tags{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.wk-tag{padding:4px 10px;border:1px solid var(--line);border-radius:10px;font-size:12px;font-weight:600}
+.wk-pay{color:var(--blue2)}
+.wk-ring{width:46px;height:46px;flex:none;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--blue2) calc(var(--p)*1%),var(--line) 0)}
+.wk-ring b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:var(--card);font-size:11px}
+.wk-form{display:flex;flex-direction:column;gap:10px}
+.wk label small{display:block;margin-bottom:4px;color:var(--muted)}
+.wk-form input:not([type=checkbox]),.wk-form select,.wk-form textarea{width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit;font:inherit}
+.wk-check{display:flex;align-items:center;gap:10px}
+.wk-text{white-space:pre-wrap;overflow-wrap:anywhere}
+.wk-warn{display:flex;gap:10px;padding:12px;border:1px solid #d9a400;border-radius:14px;font-size:13px}.wk-warn .ico{flex:none;width:20px;height:20px}
+.wk-steps{display:flex;margin:10px 0}.wk-steps span{flex:1;text-align:center;font-size:10px;color:var(--muted)}
+.wk-steps i{display:block;height:4px;margin:0 2px 5px;border-radius:4px;background:var(--line)}.wk-steps span.on{color:inherit;font-weight:700}.wk-steps span.on i{background:var(--blue2)}
+.wk-declined{color:#c62835;font-weight:600}
+.wk-switch{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:18px}.wk-switch button{flex:1;padding:10px;border:0;border-radius:14px;background:none;color:inherit;font:inherit;font-weight:700}.wk-switch button.on{background:var(--aura);color:#fff}
+.wk-plan.best{border:2px solid var(--blue2)!important}.wk-plan em{float:inline-end;font-style:normal;font-size:11px;font-weight:700;color:var(--blue2)}
+.wk-plan>b{font-size:18px}.wk-price{margin:6px 0 0;font-size:32px;font-weight:800}.wk-price small{font-size:14px;color:var(--muted)}
+.wk-stats{display:flex;gap:8px}.wk-stat{flex:1;padding:12px;text-align:center;border:1px solid var(--line);border-radius:16px;background:var(--card)}.wk-stat b{display:block;font-size:22px}.wk-stat small{color:var(--muted)}
+.wk details>summary{padding:10px 2px;font-weight:700}
+.wk .icard>b,.wk .icard>a>b{display:block;font-size:17px!important}
+.wk .icard>.wk-pay{font-size:15px!important}
+.wk .wk-form label.wk-check{display:flex;flex-direction:row;justify-content:flex-start;text-align:start}
+.wk .wk-check input{width:20px;height:20px;flex:none;margin:0}

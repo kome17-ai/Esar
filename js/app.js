@@ -306,7 +306,7 @@ function notifications() {
   state.subs.push(onValue(query(R("notifications/" + uid()), orderByKey(), limitToLast(40)), x => {
     const all = [];
     x.forEach(n => { all.push(n.val()); });
-    if (all.length) list.replaceChildren(...all.reverse().map(n => h("a", { class: "srow", href: n.postId ? "#/post/" + n.postId : n.senderId ? "#/u/" + n.senderId : "#/messages" },
+    if (all.length) list.replaceChildren(...all.reverse().map(n => h("a", { class: "srow", href: n.type === "jobs" ? "#/jobs" : n.type === "finder" ? "#/find" : n.postId ? "#/post/" + n.postId : n.senderId ? "#/u/" + n.senderId : "#/messages" },
       avatar(n.senderPhoto, n.senderName, 44), h("div", { class: "grow" }, h("b", {}, n.message || n.senderName || ""), h("small", {}, ago(n.time))))));
   }, fail));
   return list;
@@ -357,7 +357,7 @@ export function render() {
   else if (a === "aicall") view = [aiCall()];
   else if (a === "insights") view = titled(w("Insights"), insights());
   else if (a === "promote") view = titled(w("Promotion"), promote(b));
-  else if (a === "jobs") view = titled(w({ v: "Job", apply: "Apply", c: "Company", setup: "Your company", desk: "My company", post: "Post a job", apps: "My applications", a: "Application", admin: "Admin" }[b] || "Jobs"), jobs(b, c));
+  else if (a === "jobs") view = titled(w(b === "admin" ? "Admin desk" : "Jobs"), jobs(b, c));
   else if (a === "notifications") view = titled(w("Notifications"), notifications());
   else if (a === "settings") view = PAGES[b] ? titled(w(PAGES[b][0]), PAGES[b][1]()) : titled(t("settings"), settings());
   else if (a === "post" && b) view = titled(t("post"), feed({ one: b }));

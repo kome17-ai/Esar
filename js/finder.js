@@ -1,9 +1,12 @@
 import { h, toast, uid, state, nameOf } from "./ui.js";
 import { api } from "./api.js";
 import { w, s } from "./words.js";
+import { askPin } from "./esarpay.js";
+import { requestId } from "./wallet.js";
+import { mapBox, pin } from "./findmap.js";
 
 const BLOOD = ["O-", "O+", "A-", "A+", "B-", "B+", "AB-", "AB+"];
-const ERRORS = { fill_all_fields: "Fill in every field", consent_needed: "Tick both boxes to continue", already_asked: "You already asked this donor", too_many_requests: "Too many tries. Wait and try again.", not_found: "Not found", no_pharmacy: "Register your pharmacy first" };
+const ERRORS = { pay_closed: "EsarPay is coming soon", insufficient_balance: "Not enough EsarPay balance.", wrong_pin: "Wrong PIN", pin_locked: "Too many wrong tries. Your PIN is locked for now.", not_available: "This medicine is no longer available", wrong_code: "Wrong pickup code", order_changed: "This order has already changed", not_approved: "Your pharmacy must be approved first", fill_all_fields: "Fill in every field", consent_needed: "Tick both boxes to continue", already_asked: "You already asked this donor", too_many_requests: "Too many tries. Wait and try again.", not_found: "Not found", no_pharmacy: "Register your pharmacy first" };
 const why = e => s(ERRORS[e.message] || "Something went wrong. Try again.");
 const ic = name => h("i", { class: "ico " + name });
 const button = (label, run, cls = "payout") => {
@@ -33,21 +36,37 @@ const km = (a, b) => {
   return Math.sqrt(x * x + y * y) * 6371;
 };
 
-const stockRow = i => h("div", { class: "irow" },
-  h("span", {}, i.name, h("small", {}, i.price ? i.price.toLocaleString() + " FCFA" : "")),
+const fcfa = n => Number(n).toLocaleString() + " FCFA";
+const stockRow = (i, buy) => h("div", { class: "irow" },
+  h("span", {}, i.name, h("small", {}, i.price ? fcfa(i.price) : "")),
   h("span", { class: "stock " + (!i.fresh ? "old" : i.inStock ? "in" : "out") },
-    w(!i.fresh ? "Not confirmed" : i.inStock ? "In stock" : "Out of stock"), h("small", {}, ago(i.confirmedAt))));
+    w(!i.fresh ? "Not confirmed" : i.inStock ? "In stock" : "Out of stock"), h("small", {}, ago(i.confirmedAt))),
+  buy && i.fresh && i.inStock && i.price ? h("button", { type: "button", class: "chip", onclick: buy }, w("Reserve")) : null);
+
+async function reserve(shop, item) {
+  const qty = Math.floor(Number(prompt(s("How many?"), "1")));
+  if (!(qty >= 1 && qty <= 20)) return;
+  if (!confirm(`${item.name} x ${qty} = ${fcfa(item.price * qty)}\n${shop.name}\n${s("The pharmacist may ask for a prescription. You collect it yourself.")}`)) return;
+  try {
+    const secret = await askPin();
+    if (!secret) return;
+    await api("/finder/order", { pharmacyId: shop.id, itemId: item.id, qty, pin: secret, requestId: requestId() });
+    location.hash = "#/find/orders";
+  } catch (e) { toast(why(e)); }
+}
 
 function searchScreen(box) {
   const [qr, q] = field("Medicine name", { type: "search", maxlength: 80, enterkeyhint: "search" });
   const [tr, town] = field("Town", { maxlength: 40, value: stored("esar-town") || "Buea" });
   const out = h("div", {}), adminRow = h("div", {});
-  let here = null, last = [];
+  let here = null, last = [], payOn = false;
+  const map = mapBox();
   const draw = () => {
     const list = here ? [...last].sort((a, b) => (a.lat ? km(here, a) : 1e9) - (b.lat ? km(here, b) : 1e9)) : last;
+    map.show(list.filter(p => p.lat || p.lng).map(p => pin(p.lat, p.lng, p.name)), here);
     out.replaceChildren(...(list.length ? list.map(p => panel(
-      h("div", { class: "irow" }, h("span", {}, h("b", {}, p.name), h("small", {}, p.address + ", " + p.town + (here && p.lat ? " · " + km(here, p).toFixed(1) + " km" : ""))), score(p.trust)),
-      p.items.map(stockRow),
+      h("div", { class: "irow" }, h("span", {}, h("b", {}, p.name), p.featured ? h("em", { class: "sponsored" }, w("Sponsored")) : null, h("small", {}, p.address + ", " + p.town + (here && p.lat ? " · " + km(here, p).toFixed(1) + " km" : ""))), score(p.trust)),
+      p.items.map(i => stockRow(i, payOn && p.id !== uid() ? () => reserve(p, i) : null)),
       h("div", { class: "chips" }, contact(p.phone, p.whatsapp), mapLink(p),
         h("button", { type: "button", class: "chip", onclick: async () => {
           const text = prompt(s("What is wrong with this pharmacy?"));
@@ -60,20 +79,20 @@ function searchScreen(box) {
     out.replaceChildren(note("Searching..."));
     try {
       const r = await api("/finder/search?q=" + encodeURIComponent(q.value.trim()) + "&town=" + encodeURIComponent(town.value.trim()));
-      last = r.list; draw();
+      last = r.list; payOn = r.pay; draw();
       adminRow.replaceChildren(...(r.owner ? [h("a", { class: "payout", href: "#/find/admin" }, w("Owner: approve pharmacies"))] : []));
     } catch (e) { out.replaceChildren(h("p", { class: "muted" }, why(e))); }
   };
   q.onkeydown = town.onkeydown = e => { if (e.key === "Enter") search(); };
   box.append(form(qr, tr, button("Search", search),
     button("Nearest first", async () => { try { here = await where(); draw(); } catch { toast(s("Location is not available")); } }, "btn ghost")),
-    note("Call the pharmacy before you travel. Follow a health worker's advice on any medicine."), out, adminRow);
+    map.el, note("Call the pharmacy before you travel. Follow a health worker's advice on any medicine."), out, adminRow);
   search();
 }
 
 function pharmacyScreen(box) {
   const load = async () => {
-    const { pharmacy: p } = await api("/finder/mine");
+    const { pharmacy: p, pay, featurePrice, fee, whatsappBot } = await api("/finder/mine");
     const [nr, name] = field("Pharmacy name", { maxlength: 80, value: p?.name || "" });
     const [tr, town] = field("Town", { maxlength: 40, value: p?.town || "Buea" });
     const [ar, address] = field("Address or landmark", { maxlength: 140, value: p?.address || "" });
@@ -82,10 +101,12 @@ function pharmacyScreen(box) {
     const [lr, licence] = field("Pharmacy licence number", { maxlength: 60, value: p?.licence || "" });
     let spot = { lat: p?.lat || 0, lng: p?.lng || 0 };
     const gps = button(spot.lat ? "Location saved. Tap to update" : "Use my current location", async () => {
-      try { const c = await where(); spot = { lat: c.latitude, lng: c.longitude }; toast(s("Location added. Now save.")); }
+      try { const c = await where(); spot = { lat: c.latitude, lng: c.longitude }; map.show([pin(spot.lat, spot.lng, name.value)]); toast(s("Location added. Now save.")); }
       catch { toast(s("Location is not available")); }
     }, "btn ghost");
-    const details = form(nr, tr, ar, pr, wr, lr, gps, button("Save", async () => {
+    const map = mapBox((lat, lng) => { spot = { lat, lng }; map.show([pin(lat, lng, name.value)]); toast(s("Location added. Now save.")); });
+    map.show(spot.lat || spot.lng ? [pin(spot.lat, spot.lng, name.value)] : []);
+    const details = form(nr, tr, ar, pr, wr, lr, gps, note("Or tap the map where your pharmacy is."), map.el, button("Save", async () => {
       const r = await api("/finder/pharmacy", { name: name.value, town: town.value, address: address.value, phone: phone.value, whatsapp: whatsapp.value, licence: licence.value, ...spot });
       toast(s(r.status === "approved" ? "Saved" : "Saved. Waiting for approval.")); await load();
     }), note("Changing the name, address, numbers or licence needs a new approval."));
@@ -103,7 +124,21 @@ function pharmacyScreen(box) {
           button("Out of stock", () => save(i.name, i.price, false), "chip"),
           button("Remove", () => api("/finder/stock/delete", { id: i.id }).then(load), "chip")))));
     }
-    box.replaceChildren(...[head, ...stock, title(p ? "Pharmacy details" : "Register your pharmacy"), details].filter(Boolean));
+    const extras = [];
+    if (p && p.status === "approved") {
+      if (whatsappBot) extras.push(panel(note("Update your stock from your registered WhatsApp number."), h("a", { class: "chip", target: "_blank", rel: "noopener", href: "https://wa.me/" + whatsappBot + "?text=help" }, ic("chat"), w("Update by WhatsApp"))));
+      if (pay) extras.push(panel(
+        h("p", {}, w("Feature my pharmacy for 30 days"), " · " + fcfa(featurePrice)),
+        p.featuredUntil > Date.now() ? h("p", { class: "muted" }, w("Featured until"), " " + new Date(p.featuredUntil).toLocaleDateString()) : null,
+        button("Pay with EsarPay", async () => {
+          const secret = await askPin();
+          if (!secret) return;
+          await api("/finder/feature", { pin: secret, requestId: requestId() });
+          toast(s("Saved")); await load();
+        })),
+        h("p", { class: "muted" }, w("Esar keeps this share of each reservation"), ": " + Math.round(fee * 100) + "%"));
+    }
+    box.replaceChildren(...[head, ...extras, ...stock, title(p ? "Pharmacy details" : "Register your pharmacy"), details].filter(Boolean));
   };
   box.append(note("Loading..."));
   load().catch(e => box.replaceChildren(h("p", { class: "muted" }, why(e))));
@@ -197,9 +232,36 @@ function adminScreen(box) {
   load().catch(() => box.replaceChildren(note("Only the owner can open this page.")));
 }
 
-const TABS = [["", "Medicine"], ["pharmacy", "My pharmacy"], ["blood", "Blood"], ["passport", "Passport"]];
+const STATUS = { waiting: "Waiting", accepted: "Accepted", refunding: "Refund in progress", refunded: "Refunded", releasing: "Payment in progress", done: "Collected" };
+const REASON = { cancelled: "Cancelled", declined: "Declined", expired: "Expired" };
+function ordersScreen(box) {
+  const load = async () => {
+    const { bought, sold } = await api("/finder/orders");
+    const act = (id, action, code) => api("/finder/order/act", { id, action, code }).then(load);
+    const head = (o, who) => h("div", { class: "irow" }, h("span", {}, h("b", {}, o.item + " x " + o.qty), h("small", {}, who, " · ", ago(o.createdAt)),
+      h("small", {}, w(STATUS[o.status] || o.status), o.reason ? [" · ", w(REASON[o.reason] || o.reason)] : null)), h("b", {}, fcfa(o.amount)));
+    const mine = bought.map(o => panel(head(o, o.pharmacyName),
+      o.code ? h("p", { class: "code" }, w("Pickup code"), h("b", {}, o.code)) : null,
+      o.code ? note("Give the code only when you have the medicine in your hand.") : null,
+      o.status === "waiting" ? h("div", { class: "chips" }, button("Cancel and refund", () => act(o.id, "cancel"), "chip")) : null));
+    const theirs = sold.map(o => {
+      const code = h("input", { inputmode: "numeric", maxlength: 6, placeholder: s("Pickup code") });
+      return panel(head(o, o.buyerName),
+        o.status === "waiting" ? h("div", { class: "chips" }, button("Accept", () => act(o.id, "accept"), "chip"), button("Decline", () => act(o.id, "decline"), "chip")) : null,
+        ["accepted", "releasing"].includes(o.status) ? h("div", { class: "form" }, code, button("Confirm pickup and get paid", () => act(o.id, "collect", code.value)),
+          o.status === "accepted" ? button("Decline", () => act(o.id, "decline"), "chip") : null) : null);
+    });
+    box.replaceChildren(...(theirs.length ? [title("Reservations for my pharmacy"), ...theirs] : []),
+      title("My reservations"), ...(mine.length ? mine : [note("No reservations yet.")]),
+      note("Money is held until pickup. It comes back if the pharmacy does not accept in 24 hours, or you do not collect in 48 hours."));
+  };
+  box.append(note("Loading..."));
+  load().catch(e => box.replaceChildren(h("p", { class: "muted" }, why(e))));
+}
+
+const TABS = [["", "Medicine"], ["orders", "Orders"], ["pharmacy", "My pharmacy"], ["blood", "Blood"], ["passport", "Passport"]];
 export function finder(tab = "", id = "") {
   const box = h("div", { class: "finder" });
-  ({ "": searchScreen, pharmacy: pharmacyScreen, blood: bloodScreen, passport: passportScreen, admin: adminScreen }[tab] || searchScreen)(box, id);
+  ({ "": searchScreen, pharmacy: pharmacyScreen, blood: bloodScreen, passport: passportScreen, orders: ordersScreen, admin: adminScreen }[tab] || searchScreen)(box, id);
   return h("div", { class: "finder-page" }, h("nav", { class: "htabs" }, TABS.map(([key, name]) => h("a", { href: "#/find" + (key ? "/" + key : ""), class: key === tab ? "on" : "" }, w(name)))), box);
 }

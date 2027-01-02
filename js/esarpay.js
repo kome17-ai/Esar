@@ -24,7 +24,7 @@ const action = (label, run) => {
 const row = (href, icon, name, extra) => h("a", { class: "srow", href }, h("span", { class: "dot" }, ic(icon)), h("span", { class: "grow" }, w(name)), extra, h("span", { class: "chev" }, "›"));
 
 /* the PIN is typed hidden and checked by the server; nothing about it is kept on this phone */
-async function askPin() {
+export async function askPin() {
   if (!(await api("/store/pin")).set) { toast(s("Set a transaction PIN first")); location.hash = "#/wallet/pin"; return null; }
   return new Promise(done => {
     const input = h("input", pinBox);

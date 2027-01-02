@@ -147,3 +147,13 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{b
 .h2-main .launch{flex-wrap:wrap}
 .h2-main .launch a{flex:1 0 20%}
 .finder-page .htabs{gap:10px}.finder-page .htabs>a{font-size:15px}
+.fmap{height:230px;flex:none;border:1px solid var(--line);border-radius:18px 6px 18px 6px;overflow:hidden;position:relative;z-index:0}
+.sponsored{margin-inline-start:6px;font-size:11px;font-style:normal;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:1px 6px}
+.finder .irow>.chip{margin-inline-start:8px;flex:none}
+.code{display:flex;justify-content:space-between;align-items:center;margin:8px 0}
+.code b{font-size:24px;letter-spacing:4px}
+.fmap{height:230px;flex:none;border:1px solid var(--line);border-radius:18px 6px 18px 6px;overflow:hidden;position:relative;z-index:0}
+.sponsored{margin-inline-start:6px;font-size:11px;font-style:normal;color:var(--muted);border:1px solid var(--line);border-radius:8px;padding:1px 6px}
+.finder .irow>.chip{margin-inline-start:8px;flex:none}
+.code{display:flex;justify-content:space-between;align-items:center;margin:8px 0}
+.code b{font-size:24px;letter-spacing:4px}
